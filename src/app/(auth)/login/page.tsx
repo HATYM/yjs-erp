@@ -1,0 +1,22 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { getCurrentUser } from "@/lib/auth/session";
+import { LoginForm } from "./login-form";
+
+export const metadata: Metadata = { title: "로그인" };
+
+export default async function LoginPage() {
+  if (await getCurrentUser()) redirect("/");
+  return (
+    <main className="grid min-h-screen place-items-center p-4">
+      <div className="w-full max-w-[360px] rounded-lg border border-line bg-surface p-6">
+        <div className="mb-5 flex items-center gap-2.5">
+          <span className="grid size-[30px] place-items-center rounded-[8px] bg-brand font-bold text-on-brand">YJ</span>
+          <div><h1 className="text-[15px] font-bold">용진솔루션</h1><p className="text-[11px] text-muted">통합 업무 시스템</p></div>
+        </div>
+        <LoginForm />
+        <p className="mt-4 text-xs text-muted">계정이 없거나 비밀번호를 잊었다면 관리자에게 문의하세요.</p>
+      </div>
+    </main>
+  );
+}

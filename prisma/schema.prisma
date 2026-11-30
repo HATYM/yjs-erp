@@ -237,3 +237,11 @@ model Verification {
 
   @@index([identifier])
 }
+
+/// 로그인 시도 제한 (서버가 여러 대여도 공유되도록 DB에 둔다)
+model RateLimit {
+  id          String @id @default(uuid()) @db.Uuid
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+}

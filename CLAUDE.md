@@ -1,6 +1,6 @@
 # 용진솔루션 통합 업무 시스템
 
-현재 단계: **Phase 1 완료, Phase 2 대기**. 질문은 모두 기본안으로 승인됨(2026-11-30).
+현재 단계: **Phase 2 구현 완료, Phase 3 대기**. 질문은 모두 기본안으로 승인됨(2026-11-30).
 계획은 `docs/PLAN.md`, 결정 사항은 `docs/QUESTIONS.md`, 화면 원본은 `docs/prototype/yj-ledger.html`.
 
 ## 스택
@@ -11,7 +11,7 @@ Next.js 16 · React 19 · TypeScript 6.0 strict · Tailwind 4 + shadcn/ui · Pos
 
 ## 실행 명령
 
-환경: Windows PowerShell. 처음 한 번 `setup-db.ps1` → `db:migrate` → `db:seed`.
+환경: Windows PowerShell. 처음 한 번 `setup-db.ps1` → `db:migrate` → `db:seed` → `dev:users`.
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/setup-db.ps1  # DB·계정·.env 생성
@@ -21,6 +21,7 @@ npm run test:int     # 통합 테스트 (Postgres)
 npm run db:generate  # 스키마를 바꾼 뒤 클라이언트 생성
 npm run db:migrate   # 마이그레이션
 npm run db:seed      # 시드 (개발 환경 전용)
+npm run dev:users    # 역할별 개발 계정 생성 (비밀번호는 .env 에만 저장)
 npm run check        # 타입 + 린트
 ```
 
@@ -35,6 +36,10 @@ npm run check        # 타입 + 린트
 - DB 접속 계정은 둘: 앱 `yjs_app`(삭제 제한, AuditLog 추가만), 마이그레이션·시드 `yjs_owner`. 테이블을 추가하면 마이그레이션에 GRANT 도 넣는다.
 - `ledger/server/services.ts` 는 권한을 검사하지 않는다. 화면·API 에서 직접 부르지 말 것.
 - `effect` override 는 Prisma 7.10 CLI 의 취약점(GHSA-7589-6fvf-x4pw) 때문. Prisma 를 올리면 제거 여부 확인.
+- 권한은 `src/lib/permissions.ts` 표 하나로 정의한다. 모든 `page.tsx` 는 `requirePage(권한)` 을 직접 부른다(레이아웃 검사에 의존하지 않는다).
+- `"use server"` 파일에는 `authorizedAction` 으로 감싼 함수만 export 한다.
+- `/api/auth` 는 로그인·로그아웃·세션 조회만 연다. 나머지 계정 변경은 감사 로그가 남는 Server Action 으로 한다.
+- `.env` 의 비밀번호를 화면·로그·대화에 출력하지 않는다.
 - 결제는 삭제하지 않고 취소한다(사유 필수). 전표는 soft delete.
 - 모듈은 `schema / server / components / lib`로 나누고, 다른 모듈은 `index.ts`를 통해서만 쓴다. 새 모듈은 `src/modules/registry.ts`에 등록한다.
 - 색은 테마 토큰만 쓴다: 미수채권 `--ar`, 미지급금 `--ap`, 연체 `--danger`, 완료 `--ok`.
