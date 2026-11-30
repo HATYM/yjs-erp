@@ -8,7 +8,9 @@ import { getAuth } from "./auth";
 
 /** 역할과 활성 여부는 세션이 아니라 매 요청 DB에서 읽는다 */
 export const getCurrentUser = cache(async () => {
-  const session = await getAuth().api.getSession({ headers: await headers() });
+  // headers() 를 먼저 불러야 빌드할 때 동적 화면으로 인식되어 DB·인증 설정 없이도 빌드된다.
+  const requestHeaders = await headers();
+  const session = await getAuth().api.getSession({ headers: requestHeaders });
   if (!session) return null;
   const user = await getDb().user.findUnique({
     where: { id: session.user.id },
