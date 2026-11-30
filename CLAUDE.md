@@ -1,0 +1,64 @@
+# 용진솔루션 통합 업무 시스템
+
+현재 단계: **Phase 0 (계획 승인 대기)**. 승인 전에는 구현하지 않는다.
+계획은 `docs/PLAN.md`, 결정 사항은 `docs/QUESTIONS.md`, 화면 원본은 `docs/prototype/yj-ledger.html`.
+
+## 스택
+
+Next.js 16 · React 19 · TypeScript 6.0 strict · Tailwind 4 + shadcn/ui · PostgreSQL 17 · Prisma 7.10 · Better Auth · Zod 4 · Vitest · Playwright
+
+버전 고정 (2026-11-30 확인): `prisma@latest`는 8 RC, TypeScript 7은 typescript-eslint 미지원, ESLint 10은 eslint-plugin-react 미지원. `@latest`로 올리지 말 것.
+
+## 실행 명령
+
+환경: Windows PowerShell. 아래는 Phase 1에서 만들 명령이며 **아직 없다**.
+
+```powershell
+npm run dev          # 개발 서버
+npm test             # 단위 테스트
+npm run test:int     # 통합 테스트 (Postgres)
+npm run test:e2e     # E2E
+npm run db:migrate   # 마이그레이션
+npm run db:seed      # 시드 (개발 환경 전용)
+npm run check        # 타입 + 린트
+```
+
+## 코딩 규칙
+
+- 금액은 원 단위 정수. TS는 `bigint`, DB는 `BIGINT`, 클라이언트 전송은 문자열. `number`·float 계산 금지.
+- 금액 계산과 상태 판정은 `src/modules/ledger/lib`의 순수 함수로만 한다. React·Prisma·Next를 import하지 않고, 오늘 날짜는 인자로 받는다.
+- 잔액과 상태는 저장하지 않는다.
+- 날짜는 `YYYY-MM-DD`. 오늘은 `src/lib/clock`(Asia/Seoul)만 쓴다. `toISOString().slice(0, 10)` 금지.
+- 변경은 `authorizedAction`을 거친다(세션 → 권한 → Zod → 트랜잭션 + AuditLog). 조회와 엑셀도 서버에서 권한을 검사한다.
+- 결제 등록과 전표 수정은 전표 행을 잠근 뒤 잔액을 다시 계산한다.
+- 결제는 삭제하지 않고 취소한다(사유 필수). 전표는 soft delete.
+- 모듈은 `schema / server / components / lib`로 나누고, 다른 모듈은 `index.ts`를 통해서만 쓴다. 새 모듈은 `src/modules/registry.ts`에 등록한다.
+- 색은 테마 토큰만 쓴다: 미수채권 `--ar`, 미지급금 `--ap`, 연체 `--danger`, 완료 `--ok`.
+- UI 문구는 한국어. 오류에는 원인과 해결 방법을 함께 쓴다. 금액은 `MoneyCell`(오른쪽 정렬, tabular-nums).
+- `.env`와 실제 거래 데이터는 커밋하지 않는다.
+
+## 작업 방식
+
+- 단계마다 동작하는 상태로 커밋하고 한 일과 확인 방법을 보고한다.
+- 패키지 설치, DB 생성, 외부 서비스 가입은 먼저 알리고 승인받는다.
+- 결정할 것은 추측하지 말고 모아서 묻는다.
+
+## 도메인 용어집
+
+| 용어 | 코드 | 뜻 |
+|---|---|---|
+| 자사(X) | `Company` | 용진솔루션 |
+| 거래처 | `Partner` | 매입처·매출처(겸업 가능) |
+| 매입처(A) / 매출처(B) | `isPurchase` / `isSales` | 사 오는 곳 / 파는 곳 |
+| 전표 | `Document` | 매출 `SALES`(S-YYMM-###), 매입 `PURCHASE`(P-YYMM-###) |
+| 미수채권 / 미지급금 | AR / AP | 매출 전표 잔액 합 / 매입 전표 잔액 합 |
+| 수금 / 지급 | `RECEIPT` / `DISBURSEMENT` | 받은 돈 / 준 돈 |
+| 배분 | `PaymentAllocation` | 결제액을 전표에 나눈 것 |
+| 공급가 | `supplyAmount` | Σ(수량 × 단가) |
+| 부가세 | `vatAmount` | 공급가 10%, 기본 절사. 면세·영세 0 |
+| 합계 / 결제액 / 잔액 | total / paid / balance | 공급가+부가세 / 취소 제외 배분 합 / 합계−결제액 |
+| 완료 | `DONE` | 잔액 0 |
+| 연체 | `OVERDUE` | 잔액 > 0, 만기 < 오늘 (만기 당일은 아님) |
+| 부분 / 미결 | `PARTIAL` / `OPEN` | 결제액 > 0 / 결제액 0 |
+
+상태 판정 순서: 완료 → 연체 → 부분 → 미결. 원장 정렬: 일자순, 같은 날은 전표가 결제보다 먼저.
