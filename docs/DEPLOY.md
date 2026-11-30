@@ -25,6 +25,18 @@ Supabase는 public 스키마의 테이블 권한을 `anon`, `authenticated`, `se
 
 테이블을 Supabase 화면의 표 편집기로 만들거나 고치지 마세요. 항상 마이그레이션으로 바꿉니다.
 
+> 프로젝트를 만들 때 꺼도 켜진 상태로 생성된 사례가 있었습니다. **만든 뒤 반드시 이 화면에서 다시 확인하세요.**
+
+## 3~6절을 한 번에 실행하기
+
+`supabase-ca.crt`를 프로젝트 폴더에 두고 **Enforce SSL**을 켠 뒤 실행합니다. DB 비밀번호는 화면에 표시되거나 저장되지 않습니다.
+
+```powershell
+npm run production:setup -- <PROJECT-REF> <POOLER-HOST> https://<접속 주소>
+```
+
+앱 계정, 마이그레이션, 첫 관리자까지 만들고 Vercel에 넣을 값을 `.env.vercel`에 저장합니다(Git에서 제외). 내용을 Vercel의 **Production** 환경 변수에 붙여 넣은 뒤 파일을 지우세요. 이 명령을 쓰면 아래 3~6절은 건너뜁니다.
+
 ## 3. 앱 계정 만들기
 
 앱은 삭제가 제한된 `yjs_app` 계정으로만 접속합니다. 비밀번호가 SQL 기록에 평문으로 남지 않도록 `psql`의 `\password`로 정합니다.
