@@ -29,10 +29,10 @@ Supabase는 public 스키마의 테이블 권한을 `anon`, `authenticated`, `se
 
 ## 3~6절을 한 번에 실행하기
 
-`supabase-ca.crt`를 프로젝트 폴더에 두고 **Enforce SSL**을 켠 뒤 실행합니다. DB 비밀번호는 화면에 표시되거나 저장되지 않습니다.
+`supabase-ca.crt`를 프로젝트 폴더에 두고 **Enforce SSL**을 켠 뒤 실행합니다. 입력 창이 열리며 DB 비밀번호는 표시되거나 저장되지 않습니다. 중간에 실패해도 다시 실행할 수 있습니다.
 
 ```powershell
-npm run production:setup -- <PROJECT-REF> <POOLER-HOST> https://<접속 주소>
+powershell -STA -ExecutionPolicy Bypass -File scripts/setup-production.ps1 -Ref <PROJECT-REF> -PoolerHost <POOLER-HOST> -AppUrl https://<접속 주소>
 ```
 
 앱 계정, 마이그레이션, 첫 관리자까지 만들고 Vercel에 넣을 값을 `.env.vercel`에 저장합니다(Git에서 제외). 내용을 Vercel의 **Production** 환경 변수에 붙여 넣은 뒤 파일을 지우세요. 이 명령을 쓰면 아래 3~6절은 건너뜁니다.
@@ -60,12 +60,12 @@ CREATE ROLE yjs_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
 프로젝트 폴더에 `.env.deploy`를 만듭니다. Next.js가 자동으로 읽지 않는 이름이라 로컬 앱이 운영 DB에 붙지 않습니다. Git에서도 제외됩니다.
 
 ```ini
-MIGRATE_DATABASE_URL="postgresql://postgres.<PROJECT-REF>:<POSTGRES-비밀번호>@<POOLER-HOST>:5432/postgres?sslmode=require&sslaccept=strict&sslcert=../supabase-ca.crt"
+MIGRATE_DATABASE_URL="postgresql://postgres.<PROJECT-REF>:<POSTGRES-비밀번호>@<POOLER-HOST>:5432/postgres?sslmode=require&sslaccept=strict&sslcert=./supabase-ca.crt"
 DATABASE_CA_FILE="supabase-ca.crt"
 ```
 
 - 포트 **5432(Session pooler)** 를 씁니다. 직접 접속은 IPv6 전용이라 사내망에서 안 될 수 있습니다.
-- `sslcert` 경로는 `prisma` 폴더 기준입니다. 파일을 찾지 못하면 절대 경로(`D:/…/supabase-ca.crt`)로 바꾸세요.
+- `sslcert` 경로는 명령을 실행하는 프로젝트 폴더 기준입니다. 파일을 찾지 못하면 절대 경로(`D:/…/supabase-ca.crt`)로 바꾸세요.
 - 비밀번호에 특수문자가 있으면 URL 인코딩해야 합니다.
 
 ## 5. 마이그레이션

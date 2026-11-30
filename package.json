@@ -18,8 +18,7 @@
     "db:seed": "tsx prisma/seed.ts",
     "dev:users": "tsx scripts/dev-users.ts",
     "test:e2e": "npm run build && playwright test",
-    "admin:create": "tsx scripts/create-admin.ts",
-    "production:setup": "tsx scripts/setup-production.ts"
+    "admin:create": "tsx scripts/create-admin.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.1",
