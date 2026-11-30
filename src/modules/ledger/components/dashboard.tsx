@@ -33,7 +33,7 @@ const docHref = (kind: DocKind, id: string) => `${TERMS[kind].path}?doc=${id}`;
 
 export function RecentFeed({ rows }: { rows: Dashboard["feed"] }) {
   return (
-    <Panel title="최근 거래">
+    <Panel title="최근 거래" action={<Link className="rounded-md border border-line px-2.5 py-1 text-[12.5px]" href="/partners">원장 전체</Link>}>
       {rows.length === 0 && <p className="p-7 text-center text-muted">등록된 거래가 없습니다.</p>}
       <ul className="px-[18px] py-1.5">
         {rows.map((f) => {

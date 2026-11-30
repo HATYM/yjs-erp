@@ -7,11 +7,11 @@ export type LedgerEntry = {
   order: string;
   ref: string;
 };
-export type LedgerRow = LedgerEntry & { increase: bigint; decrease: bigint; balance: bigint };
+export type LedgerRow<T extends LedgerEntry = LedgerEntry> = T & { increase: bigint; decrease: bigint; balance: bigint };
 
 const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-export function buildStatement(entries: LedgerEntry[], from?: string, to?: string) {
+export function buildStatement<T extends LedgerEntry>(entries: T[], from?: string, to?: string) {
   const sorted = [...entries].sort(
     (a, b) =>
       compare(a.date, b.date) ||
@@ -19,7 +19,7 @@ export function buildStatement(entries: LedgerEntry[], from?: string, to?: strin
       compare(a.order, b.order),
   );
   let balance = 0n, opening = 0n, increase = 0n, decrease = 0n;
-  const rows: LedgerRow[] = [];
+  const rows: LedgerRow<T>[] = [];
   for (const entry of sorted) {
     if (to && entry.date > to) break;
     const inc = entry.type === "DOCUMENT" ? entry.amount : 0n;

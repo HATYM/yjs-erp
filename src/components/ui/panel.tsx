@@ -2,7 +2,7 @@ import { cn } from "@/lib/utils";
 
 export function Panel({ title, action, children, className }: { title: React.ReactNode; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={cn("min-w-0 rounded-lg border border-line bg-surface", className)}>
+    <section className={cn("min-w-0 overflow-hidden rounded-lg border border-line bg-surface", className)}>
       <div className="flex flex-wrap items-center justify-between gap-2.5 border-b border-line px-[18px] py-3.5">
         <h2 className="text-[15px] font-bold">{title}</h2>{action}
       </div>

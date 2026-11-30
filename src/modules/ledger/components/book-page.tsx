@@ -44,7 +44,7 @@ export async function BookPage({ kind, user, params }: { kind: DocKind; user: Cu
         {kind === "SALES" ? "용진솔루션이 매출처에 판매하고 아직 받지 못한 금액입니다." : "용진솔루션이 매입처에서 구매하고 아직 지급하지 않은 금액입니다."} 한 전표에 {t.pay}을 여러 번 나눠 등록할 수 있습니다.
       </PageHead>
       <SummaryTable kind={kind} rows={summary} filter={filter} />
-      <DocumentTable kind={kind} list={list} filter={filter} selected={docId} partnerName={summary.find((s) => s.id === filter.partner)?.name} />
+      <DocumentTable kind={kind} list={list} filter={filter} selected={docId} canExport={can(user.role, "export.read")} partnerName={summary.find((s) => s.id === filter.partner)?.name} />
 
       {creating && (
         <DetailPanel key="new" crumb={t.title} title={`${t.doc} 등록`} closeHref={closeHref} keepOpen>

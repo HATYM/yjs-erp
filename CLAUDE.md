@@ -1,6 +1,6 @@
 # 용진솔루션 통합 업무 시스템
 
-현재 단계: **Phase 3 구현 완료, Phase 4 대기**. 질문은 모두 기본안으로 승인됨(2026-11-30).
+현재 단계: **Phase 4 구현 완료, Phase 5 대기**. 질문은 모두 기본안으로 승인됨(2026-11-30).
 계획은 `docs/PLAN.md`, 결정 사항은 `docs/QUESTIONS.md`, 화면 원본은 `docs/prototype/yj-ledger.html`.
 
 ## 스택
@@ -40,6 +40,10 @@ npm run check        # 타입 + 린트
 - 권한은 `src/lib/permissions.ts` 표 하나로 정의한다. 모든 `page.tsx` 는 `requirePage(권한)` 을 직접 부른다(레이아웃 검사에 의존하지 않는다).
 - `"use server"` 파일에는 `authorizedAction` 으로 감싼 함수만 export 한다.
 - `/api/auth` 는 로그인·로그아웃·세션 조회만 연다. 나머지 계정 변경은 감사 로그가 남는 Server Action 으로 한다.
+- 엑셀은 모듈이 `SheetSpec` 을 만들고 `src/io/xlsx.ts` 가 파일로 바꾼다. 이카운트 변환기는 `src/io/ecount/` 에 추가한다. 내려받기는 감사 로그(EXPORT)에 남긴다.
+- 사용자 변경은 감사 로그에 비밀번호·해시가 들어가지 않게 `SAFE` 열만 읽는다. 임시 비밀번호는 화면에 한 번만 보여 준다.
+- `uuid` override 는 ExcelJS 4.4 의 취약점(GHSA-w5hq-g745-h8pq) 때문.
+- 원격 저장소(HATYM/yjs-erp)는 **공개**다. push 는 사용자가 요청할 때만 하고, 커밋 작성자는 GitHub 비공개 주소를 쓴다(로컬 설정됨).
 - `.env` 의 비밀번호를 화면·로그·대화에 출력하지 않는다.
 - 목록 조건과 상세 패널의 열림 상태는 주소(searchParams)에 둔다. 값은 `lib/filter.ts` 로 검증한다.
 - 결제는 삭제하지 않고 취소한다(사유 필수). 전표는 soft delete.

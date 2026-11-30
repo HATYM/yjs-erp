@@ -1,16 +1,7 @@
-import { expect, test, type Browser, type Page, type Request } from "@playwright/test";
+import { expect, test, type Page, type Request } from "@playwright/test";
+import { login, panel } from "./helpers";
 
 const kst = (offset = 0) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Seoul" }).format(new Date(Date.now() + offset * 864e5));
-async function login(browser: Browser, role: string, options = {}) {
-  const page = await (await browser.newContext(options)).newPage();
-  await page.goto("/login");
-  await page.getByLabel("이메일").fill(`${role}@example.test`);
-  await page.getByLabel("비밀번호").fill(process.env.E2E_PASSWORD!);
-  await page.getByRole("button", { name: "로그인" }).click();
-  await expect(page.getByRole("heading", { name: "업무 홈" })).toBeVisible();
-  return page;
-}
-const panel = (p: Page) => p.getByRole("dialog");
 const totals = (p: Page) => panel(p).getByTestId("totals");
 async function create(page: Page, kind: "매출" | "매입", partner: string, price: string, docDate = kst()) {
   await page.goto(kind === "매출" ? "/ar" : "/ap");

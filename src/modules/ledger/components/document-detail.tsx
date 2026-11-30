@@ -54,12 +54,11 @@ export function DocumentDetailView({ doc, today, canPay, canUpdate, canDelete, e
       </section>
       {doc.balance === 0n ? <p className="text-muted">잔액이 0원이라 이 전표는 {t.pay}이 끝났습니다.</p>
         : canPay && <PaymentForm key={`${doc.balance}-${doc.payments.length}`} kind={doc.kind} documentId={doc.id} total={doc.total.toString()} balance={doc.balance.toString()} docDate={doc.docDate} today={today} />}
-      {(canUpdate || canDelete) && (
-        <div className="flex flex-wrap gap-2 border-t border-line pt-4">
+      <div className="flex flex-wrap gap-2 border-t border-line pt-4">
+          <Button asChild size="sm"><Link href={`/partners/${doc.partnerId}/ledger?kind=${doc.kind}`}>이 거래처 원장 보기</Link></Button>
           {canUpdate && <Button asChild size="sm"><Link scroll={false} href={editHref}>전표 수정</Link></Button>}
           {canDelete && doc.paid === 0n && <DeleteDocument key={doc.version} id={doc.id} version={doc.version} docNo={doc.docNo} closeHref={closeHref} />}
-        </div>
-      )}
+      </div>
     </>
   );
 }

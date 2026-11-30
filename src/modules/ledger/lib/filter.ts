@@ -41,3 +41,8 @@ export function bookHref(kind: DocKind, f: BookFilter, patch: Partial<BookFilter
   const s = q.toString();
   return TERMS[kind].path + (s ? `?${s}` : "");
 }
+
+/** 화면과 같은 조건의 엑셀 주소 (쪽 번호는 무시하고 전체를 내려받는다) */
+export function exportHref(kind: DocKind, f: BookFilter): string {
+  return `/api/export${bookHref(kind, { ...f, page: 1 })}`;
+}

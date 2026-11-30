@@ -5,7 +5,7 @@ import { StatusBadge } from "@/components/status-badge";
 import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { cn } from "@/lib/utils";
-import { bookHref, FILTERS, paidPercent, TERMS, type BookFilter, type DocKind, type SortKey } from "../lib";
+import { bookHref, exportHref, FILTERS, paidPercent, TERMS, type BookFilter, type DocKind, type SortKey } from "../lib";
 import type { DocumentList, PartnerSummary } from "../server/queries";
 
 export const th = "border-b border-line bg-sunk px-2.5 py-2 text-left text-[11.5px] font-medium whitespace-nowrap text-muted";
@@ -52,7 +52,7 @@ export function SummaryTable({ kind, rows, filter }: { kind: DocKind; rows: Part
 
 const input = "rounded-sm border border-line bg-surface px-2.5 py-1.5 text-[13px]";
 
-export function DocumentTable({ kind, list, filter, partnerName, selected }: { kind: DocKind; list: DocumentList; filter: BookFilter; partnerName?: string; selected: string }) {
+export function DocumentTable({ kind, list, filter, partnerName, selected, canExport }: { kind: DocKind; list: DocumentList; filter: BookFilter; partnerName?: string; selected: string; canExport: boolean }) {
   const t = TERMS[kind];
   const f = { ...filter, page: list.page };
   const sel = kind === "SALES" ? "bg-ar-tint" : "bg-ap-tint";
@@ -67,7 +67,7 @@ export function DocumentTable({ kind, list, filter, partnerName, selected }: { k
   return (
     <Panel
       title={<>{t.doc} 전표{f.partner && <> · {partnerName ?? "거래처"} <Button asChild size="sm"><Link scroll={false} href={bookHref(kind, f, { partner: "" })}>전체 거래처</Link></Button></>}</>}
-      action={<span className="text-xs text-muted">{list.count}건</span>}
+      action={<span className="flex items-center gap-2.5 text-xs text-muted">{list.count}건{canExport && <Button asChild size="sm"><a href={exportHref(kind, f)}>엑셀 다운로드</a></Button>}</span>}
     >
       <div className="flex flex-wrap items-center gap-2.5 px-[18px] py-3">
         <div className="flex flex-wrap gap-1.5">

@@ -13,6 +13,8 @@ export type ModuleDef = {
   tone: "ar" | "ap" | "neutral";
   permission: Permission;
   ready: boolean;
+  /** false 면 메뉴에만 나오고 홈 업무 버튼에는 나오지 않는다 */
+  home?: false;
   /** 홈 버튼에 표시할 지표 */
   metric?: "ar" | "ap" | "partners";
 };
@@ -20,7 +22,9 @@ export type ModuleDef = {
 export const MODULES: readonly ModuleDef[] = [
   { id: "ar", title: "미수채권", path: "/ar", group: "거래처 원장", description: "매출처별 받을 돈, 분할 수금 등록", icon: "up", tone: "ar", permission: "ledger.read", ready: true, metric: "ar" },
   { id: "ap", title: "미지급금", path: "/ap", group: "거래처 원장", description: "매입처별 줄 돈, 분할 지급 등록", icon: "down", tone: "ap", permission: "ledger.read", ready: true, metric: "ap" },
-  { id: "partners", title: "거래처 원장", path: "/partners", group: "거래처 원장", description: "거래처별 일자순 증감과 잔액", icon: "book", tone: "neutral", permission: "partner.read", ready: false, metric: "partners" },
+  { id: "partners", title: "거래처 원장", path: "/partners", group: "거래처 원장", description: "거래처별 일자순 증감과 잔액", icon: "book", tone: "neutral", permission: "partner.read", ready: true, metric: "partners" },
   { id: "rfq", title: "견적요청", path: "/rfq", group: "영업", description: "고객 요청 접수와 매입처 견적 의뢰", icon: "message", tone: "neutral", permission: "ledger.read", ready: false },
   { id: "quotes", title: "견적서", path: "/quotes", group: "영업", description: "견적서 작성·발송, 매출 전표로 전환", icon: "file", tone: "neutral", permission: "ledger.read", ready: false },
+  { id: "company", title: "자사 정보", path: "/settings/company", group: "설정", description: "상호와 부가세 처리 방식", icon: "file", tone: "neutral", permission: "settings.manage", ready: true, home: false },
+  { id: "users", title: "사용자·권한", path: "/settings/users", group: "설정", description: "계정과 권한 관리", icon: "file", tone: "neutral", permission: "settings.manage", ready: true, home: false },
 ];
