@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { isConfigured } from "@/lib/config";
 import { getCurrentUser } from "@/lib/auth/session";
 import { LoginForm } from "./login-form";
 
@@ -14,7 +15,7 @@ export default async function LoginPage() {
           <span className="grid size-[30px] place-items-center rounded-[8px] bg-brand font-bold text-on-brand">YJ</span>
           <div><h1 className="text-[15px] font-bold">용진솔루션</h1><p className="text-[11px] text-muted">통합 업무 시스템</p></div>
         </div>
-        <LoginForm />
+        {isConfigured() ? <LoginForm /> : <p role="status">시스템을 준비하고 있습니다. 데이터베이스 설정이 끝나면 로그인할 수 있습니다.</p>}
         <p className="mt-4 text-xs text-muted">계정이 없거나 비밀번호를 잊었다면 관리자에게 문의하세요.</p>
       </div>
     </main>

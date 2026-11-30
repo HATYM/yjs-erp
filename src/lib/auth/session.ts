@@ -2,6 +2,7 @@ import "server-only";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { cache } from "react";
+import { isConfigured } from "../config";
 import { getDb } from "../db";
 import { can, type Permission } from "../permissions";
 import { getAuth } from "./auth";
@@ -10,6 +11,7 @@ import { getAuth } from "./auth";
 export const getCurrentUser = cache(async () => {
   // headers() 를 먼저 불러야 빌드할 때 동적 화면으로 인식되어 DB·인증 설정 없이도 빌드된다.
   const requestHeaders = await headers();
+  if (!isConfigured()) return null;
   const session = await getAuth().api.getSession({ headers: requestHeaders });
   if (!session) return null;
   const user = await getDb().user.findUnique({
