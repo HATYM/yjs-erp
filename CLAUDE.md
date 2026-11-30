@@ -1,6 +1,6 @@
 # 용진솔루션 통합 업무 시스템
 
-현재 단계: **Phase 2 구현 완료, Phase 3 대기**. 질문은 모두 기본안으로 승인됨(2026-11-30).
+현재 단계: **Phase 3 구현 완료, Phase 4 대기**. 질문은 모두 기본안으로 승인됨(2026-11-30).
 계획은 `docs/PLAN.md`, 결정 사항은 `docs/QUESTIONS.md`, 화면 원본은 `docs/prototype/yj-ledger.html`.
 
 ## 스택
@@ -18,6 +18,7 @@ powershell -ExecutionPolicy Bypass -File scripts/setup-db.ps1  # DB·계정·.en
 npm run dev          # 개발 서버
 npm test             # 단위 테스트
 npm run test:int     # 통합 테스트 (Postgres)
+npm run test:e2e     # 빌드 후 E2E (설치된 Edge, 전용 DB, 임시 계정)
 npm run db:generate  # 스키마를 바꾼 뒤 클라이언트 생성
 npm run db:migrate   # 마이그레이션
 npm run db:seed      # 시드 (개발 환경 전용)
@@ -40,6 +41,7 @@ npm run check        # 타입 + 린트
 - `"use server"` 파일에는 `authorizedAction` 으로 감싼 함수만 export 한다.
 - `/api/auth` 는 로그인·로그아웃·세션 조회만 연다. 나머지 계정 변경은 감사 로그가 남는 Server Action 으로 한다.
 - `.env` 의 비밀번호를 화면·로그·대화에 출력하지 않는다.
+- 목록 조건과 상세 패널의 열림 상태는 주소(searchParams)에 둔다. 값은 `lib/filter.ts` 로 검증한다.
 - 결제는 삭제하지 않고 취소한다(사유 필수). 전표는 soft delete.
 - 모듈은 `schema / server / components / lib`로 나누고, 다른 모듈은 `index.ts`를 통해서만 쓴다. 새 모듈은 `src/modules/registry.ts`에 등록한다.
 - 색은 테마 토큰만 쓴다: 미수채권 `--ar`, 미지급금 `--ap`, 연체 `--danger`, 완료 `--ok`.

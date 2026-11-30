@@ -1,6 +1,7 @@
 import type { Db } from "@/lib/db";
-import { addDays } from "@/lib/clock";
-import type { DocKind, DocStatus } from "../lib";
+import { addDays, fromDbDate } from "@/lib/clock";
+import { Prisma } from "@/generated/prisma/client";
+import { documentStatus, PAGE_SIZE, paidAmount, paymentRounds, type BookFilter, type DocKind, type DocStatus, type SortKey } from "../lib";
 
 // 조회 권한(ledger.read)은 호출하는 페이지의 requirePage 가 검사한다.
 
@@ -56,3 +57,91 @@ export async function getDashboard(db: Db, today: string) {
   };
 }
 export type Dashboard = Awaited<ReturnType<typeof getDashboard>>;
+
+export async function getPartnerSummary(db: Db, kind: DocKind, today: string) {
+  return db.$queryRaw<{ id: string; name: string; count: number; total: bigint; paid: bigint; balance: bigint; overdue: bigint }[]>`
+    SELECT p.id::text, p.name, count(b.id)::int AS count,
+           coalesce(sum(b."totalAmount"), 0)::bigint AS total, coalesce(sum(b.paid), 0)::bigint AS paid,
+           coalesce(sum(b.balance), 0)::bigint AS balance,
+           coalesce(sum(b.balance) FILTER (WHERE document_status(b."totalAmount", b.paid, b."dueDate", ${today}::date) = 'OVERDUE'), 0)::bigint AS overdue
+    FROM "Partner" p LEFT JOIN document_balance b ON b."partnerId" = p.id AND b.kind = ${kind}::"DocKind"
+    WHERE b.id IS NOT NULL OR (p."isActive" AND CASE WHEN ${kind} = 'SALES' THEN p."isSales" ELSE p."isPurchase" END)
+    GROUP BY p.id, p.name ORDER BY p.name, p.id`;
+}
+export type PartnerSummary = Awaited<ReturnType<typeof getPartnerSummary>>;
+
+const SORT_SQL: Record<SortKey, string> = {
+  date: 'b."docDate"', no: 'b."docNo"', partner: "p.name", total: 'b."totalAmount"', balance: "b.balance", due: 'b."dueDate"',
+};
+
+export async function listDocuments(db: Db, kind: DocKind, f: BookFilter, today: string, pageSize = PAGE_SIZE) {
+  const like = `%${f.q.replace(/[\\%_]/g, "\\$&")}%`;
+  const where = Prisma.join([
+    Prisma.sql`b.kind = ${kind}::"DocKind"`,
+    ...(f.partner ? [Prisma.sql`b."partnerId" = ${f.partner}::uuid`] : []),
+    ...(f.from ? [Prisma.sql`b."docDate" >= ${f.from}::date`] : []),
+    ...(f.to ? [Prisma.sql`b."docDate" <= ${f.to}::date`] : []),
+    ...(f.status === "unpaid" ? [Prisma.sql`b.balance > 0`]
+      : f.status === "all" ? [] : [Prisma.sql`document_status(b."totalAmount", b.paid, b."dueDate", ${today}::date) = ${f.status}`]),
+    ...(f.q ? [Prisma.sql`(b."docNo" ILIKE ${like} OR p.name ILIKE ${like} OR EXISTS (
+      SELECT 1 FROM "DocumentLine" x WHERE x."documentId" = b.id AND (x."itemName" ILIKE ${like} OR x.spec ILIKE ${like})))`] : []),
+  ], " AND ");
+  const dir = Prisma.raw(f.dir === "asc" ? "ASC" : "DESC");
+  const [agg] = await db.$queryRaw<{ count: number }[]>`
+    SELECT count(*)::int AS count FROM document_balance b JOIN "Partner" p ON p.id = b."partnerId" WHERE ${where}`;
+  const count = agg?.count ?? 0;
+  const pages = Math.max(1, Math.ceil(count / pageSize));
+  const page = Math.min(f.page, pages);
+  const rows = await db.$queryRaw<{
+    id: string; docNo: string; docDate: string; dueDate: string; partner: string; item: string;
+    total: bigint; paid: bigint; balance: bigint; payCount: number; status: DocStatus;
+  }[]>`
+    SELECT b.id::text, b."docNo", b."docDate"::text AS "docDate", b."dueDate"::text AS "dueDate", p.name AS partner,
+           (SELECT (array_agg(x."itemName" ORDER BY x.seq))[1] || CASE WHEN count(*) > 1 THEN ' 외 ' || (count(*) - 1) || '건' ELSE '' END
+              FROM "DocumentLine" x WHERE x."documentId" = b.id) AS item,
+           b."totalAmount" AS total, b.paid, b.balance, b."payCount",
+           document_status(b."totalAmount", b.paid, b."dueDate", ${today}::date) AS status
+    FROM document_balance b JOIN "Partner" p ON p.id = b."partnerId"
+    WHERE ${where}
+    ORDER BY ${Prisma.raw(SORT_SQL[f.sort])} ${dir}, b."docNo" ${dir}, b.id
+    LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`;
+  return { rows, count, page, pages };
+}
+export type DocumentList = Awaited<ReturnType<typeof listDocuments>>;
+
+export async function getDocumentDetail(db: Db, kind: DocKind, id: string, today: string) {
+  const doc = await db.document.findFirst({
+    where: { id, kind, deletedAt: null },
+    include: {
+      partner: true, creator: { select: { name: true } }, lines: { orderBy: { seq: "asc" } },
+      allocations: { include: { payment: { include: { creator: { select: { name: true } }, canceler: { select: { name: true } } } } } },
+    },
+  });
+  if (!doc) return null;
+  const payments = doc.allocations
+    .map(({ amount, payment: p }) => ({
+      id: p.id, date: fromDbDate(p.payDate), amount, method: p.method, memo: p.memo, canceled: p.canceledAt !== null,
+      cancelReason: p.cancelReason, by: p.creator.name, canceledBy: p.canceler?.name ?? null, order: p.createdAt.toISOString() + p.id,
+    }))
+    .sort((a, b) => (a.date + a.order < b.date + b.order ? -1 : 1));
+  const paid = paidAmount(payments);
+  const dueDate = fromDbDate(doc.dueDate);
+  return {
+    id: doc.id, kind, docNo: doc.docNo, version: doc.version, partnerId: doc.partnerId, partner: doc.partner.name,
+    docDate: fromDbDate(doc.docDate), dueDate, taxType: doc.taxType, vatRounding: doc.vatRounding,
+    supply: doc.supplyAmount, vat: doc.vatAmount, total: doc.totalAmount, paid, balance: doc.totalAmount - paid,
+    memo: doc.memo, createdBy: doc.creator.name, lines: doc.lines,
+    payments: paymentRounds(doc.totalAmount, payments), payCount: payments.filter((p) => !p.canceled).length,
+    status: documentStatus(doc.totalAmount, paid, dueDate, today),
+  };
+}
+export type DocumentDetail = NonNullable<Awaited<ReturnType<typeof getDocumentDetail>>>;
+
+/** 전표 폼의 거래처 선택 목록. 수정 중인 전표의 거래처는 비활성이어도 포함한다 */
+export const listPartnerOptions = (db: Db, kind: DocKind, includeId?: string) =>
+  db.partner.findMany({
+    where: { OR: [{ isActive: true, ...(kind === "SALES" ? { isSales: true } : { isPurchase: true }) }, ...(includeId ? [{ id: includeId }] : [])] },
+    select: { id: true, name: true, termDays: true }, orderBy: [{ name: "asc" }, { id: "asc" }],
+  });
+
+export const getVatRounding = async (db: Db) => (await db.company.findFirstOrThrow()).vatRounding;

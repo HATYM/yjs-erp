@@ -7,3 +7,6 @@ test-results/
 playwright-report/
 *.tsbuildinfo
 src/generated/
+next-env.d.ts
+.claude/settings.local.json
+*.log

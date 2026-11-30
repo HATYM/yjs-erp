@@ -1,7 +1,10 @@
-import { ComingSoon } from "@/components/coming-soon";
+import type { Metadata } from "next";
 import { requirePage } from "@/lib/auth/session";
+import { BookPage } from "@/modules/ledger/components/book-page";
 
-export default async function Page() {
-  await requirePage("ledger.read");
-  return <ComingSoon crumb="거래처 원장" title="미수채권" text="전표 목록과 수금 등록은 Phase 3에서 만듭니다." />;
+export const metadata: Metadata = { title: "미수채권" };
+
+export default async function Page({ searchParams }: PageProps<"/ar">) {
+  const user = await requirePage("ledger.read");
+  return <BookPage kind="SALES" user={user} params={await searchParams} />;
 }

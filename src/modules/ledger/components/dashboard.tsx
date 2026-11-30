@@ -23,7 +23,7 @@ export function Kpis({ data, today }: { data: Dashboard; today: string }) {
       <Kpi label="미지급금 잔액" tone="bg-ap" sub={`매입 ${data.ap.open}건 미결`}><Money value={data.ap.balance} /></Kpi>
       <Kpi label="연체 미수" tone="bg-danger" sub={`${data.ar.overdueCount}건 · 만기 경과`} danger={data.ar.overdueCount > 0}><Money value={data.ar.overdue} /></Kpi>
       <Kpi label="이번 달 수금 / 지급" tone="bg-ok" sub={`${today.slice(0, 7).replace("-", ".")}월`}>
-        <span className="text-[17px]"><Money value={data.receipts} /> / <Money value={data.disbursements} /></span>
+        <span className="block text-[17px] leading-tight whitespace-normal"><Money value={data.receipts} /> / <Money value={data.disbursements} /></span>
       </Kpi>
     </div>
   );

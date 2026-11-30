@@ -3,8 +3,8 @@ import type { Db, Tx } from "@/lib/db";
 import { BusinessError } from "@/lib/errors";
 import { formatWon, MAX_AMOUNT } from "@/lib/money";
 import { recordAudit } from "@/modules/audit";
-import { calcTotals, checkPayment, documentStatus, formatDocNo, isVatOverrideAllowed, lineSupply, TERMS, type DocKind } from "../lib";
-import type { CancelPaymentInput, DocumentInput, PaymentInput } from "../schema";
+import { calcTotals, checkPayment, documentStatus, formatDocNo, isVatOverrideAllowed, lineSupply, TERMS, type DocKind, type VatRounding } from "../lib";
+import type { CancelPaymentInput, DeleteDocumentInput, DocumentInput, PaymentInput, PaymentMemoInput, UpdateDocumentInput } from "../schema";
 
 // 권한은 검사하지 않는다. 화면과 API 에서는 authorizedAction(Phase 2)을 통해서만 호출할 것.
 export type Context = { actorId: string; today: string };
@@ -34,9 +34,26 @@ export async function paidOf(tx: Tx, documentId: string): Promise<bigint> {
 // 동시 등록이 몰려도 순서를 기다리도록 여유를 둔다.
 const TX = { maxWait: 15_000, timeout: 15_000 };
 
+function computeAmounts(kind: DocKind, input: Pick<DocumentInput, "lines" | "taxType" | "vatOverride">, rounding: VatRounding) {
+  const totals = calcTotals(input.lines, input.taxType, rounding);
+  const vat = input.vatOverride ?? totals.vat;
+  if (!isVatOverrideAllowed(kind, input.taxType, totals.vat, vat))
+    throw new BusinessError("VAT_OVERRIDE", `부가세는 계산값 ${formatWon(totals.vat)}원을 사용합니다. 매입 과세 전표만 ±10원까지 고칠 수 있습니다.`, "vatOverride");
+  if (totals.supply + vat > MAX_AMOUNT)
+    throw new BusinessError("TOO_LARGE", "합계 금액이 너무 큽니다. 수량과 단가를 확인하세요.", "lines");
+  return { supplyAmount: totals.supply, vatAmount: vat, totalAmount: totals.supply + vat };
+}
+const lineRows = (lines: DocumentInput["lines"]) => lines.map((l, i) => ({ ...l, seq: i + 1, supplyAmount: lineSupply(l) }));
+
 export async function createDocument(db: Db, input: DocumentInput, ctx: Context) {
   const t = TERMS[input.kind];
   return db.$transaction(async (tx) => {
+    if (input.idempotencyKey) {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${input.idempotencyKey}, 0))`;
+      const existing = await tx.document.findUnique({ where: { idempotencyKey: input.idempotencyKey }, include: { lines: true } });
+      if (existing?.createdBy === ctx.actorId) return existing;
+      if (existing) throw new BusinessError("DUPLICATE", "이미 처리된 요청입니다. 화면을 새로 고친 뒤 다시 등록하세요.");
+    }
     const partner = await tx.partner.findUnique({ where: { id: input.partnerId } });
     if (!partner?.isActive)
       throw new BusinessError("PARTNER_INACTIVE", "사용할 수 없는 거래처입니다. 사용 중인 거래처를 선택하세요.", "partnerId");
@@ -46,12 +63,7 @@ export async function createDocument(db: Db, input: DocumentInput, ctx: Context)
       throw new BusinessError("FUTURE_DATE", "전표일은 오늘 이후로 정할 수 없습니다. 오늘이나 이전 날짜를 입력하세요.", "docDate");
 
     const company = await tx.company.findFirstOrThrow();
-    const totals = calcTotals(input.lines, input.taxType, company.vatRounding);
-    const vat = input.vatOverride ?? totals.vat;
-    if (!isVatOverrideAllowed(input.kind, input.taxType, totals.vat, vat))
-      throw new BusinessError("VAT_OVERRIDE", `부가세는 계산값 ${formatWon(totals.vat)}원을 사용합니다. 매입 과세 전표만 ±10원까지 고칠 수 있습니다.`, "vatOverride");
-    if (totals.supply + vat > MAX_AMOUNT)
-      throw new BusinessError("TOO_LARGE", "합계 금액이 너무 큽니다. 수량과 단가를 확인하세요.", "lines");
+    const amounts = computeAmounts(input.kind, input, company.vatRounding);
 
     const document = await tx.document.create({
       data: {
@@ -59,14 +71,82 @@ export async function createDocument(db: Db, input: DocumentInput, ctx: Context)
         companyId: company.id, partnerId: partner.id,
         docDate: toDbDate(input.docDate), dueDate: toDbDate(input.dueDate),
         taxType: input.taxType, vatRounding: company.vatRounding,
-        supplyAmount: totals.supply, vatAmount: vat, totalAmount: totals.supply + vat,
-        memo: input.memo, createdBy: ctx.actorId,
-        lines: { create: input.lines.map((l, i) => ({ ...l, seq: i + 1, supplyAmount: lineSupply(l) })) },
+        ...amounts, memo: input.memo, createdBy: ctx.actorId, idempotencyKey: input.idempotencyKey ?? null,
+        lines: { create: lineRows(input.lines) },
       },
       include: { lines: true },
     });
     await recordAudit(tx, { actorId: ctx.actorId, action: "CREATE", entity: "Document", entityId: document.id, after: document });
     return document;
+  }, TX);
+}
+
+async function lockForEdit(tx: Tx, id: string, version: number) {
+  await lockDocuments(tx, [id]);
+  const doc = await tx.document.findFirst({ where: { id, deletedAt: null }, include: { lines: { orderBy: { seq: "asc" } } } });
+  if (!doc) throw new BusinessError("NOT_FOUND", "전표를 찾을 수 없습니다. 이미 삭제되었을 수 있으니 목록을 새로 고치세요.");
+  if (doc.version !== version)
+    throw new BusinessError("CONFLICT", "그사이 다른 사람이 이 전표를 수정했습니다. 화면을 새로 고친 뒤 다시 수정하세요.");
+  return doc;
+}
+
+export async function updateDocument(db: Db, input: UpdateDocumentInput, ctx: Context) {
+  return db.$transaction(async (tx) => {
+    const before = await lockForEdit(tx, input.id, input.version);
+    const t = TERMS[before.kind];
+    const payments = await tx.payment.findMany({ where: { allocations: { some: { documentId: input.id } } }, orderBy: { payDate: "asc" } });
+    if (input.partnerId !== before.partnerId) {
+      if (payments.length)
+        throw new BusinessError("PARTNER_LOCKED", `${t.pay} 이력이 있어 ${t.party}를 바꿀 수 없습니다. 기존 ${t.pay}을 취소하고 이 전표를 삭제한 뒤 새로 등록하세요.`, "partnerId");
+      const partner = await tx.partner.findUnique({ where: { id: input.partnerId } });
+      if (!partner?.isActive || !(before.kind === "SALES" ? partner.isSales : partner.isPurchase))
+        throw new BusinessError("PARTNER_TYPE", `사용할 수 없는 ${t.party}입니다. 다른 ${t.party}를 선택하세요.`, "partnerId");
+    }
+    if (input.docDate > ctx.today)
+      throw new BusinessError("FUTURE_DATE", "전표일은 오늘 이후로 정할 수 없습니다. 오늘이나 이전 날짜를 입력하세요.", "docDate");
+    const firstPay = payments.find((p) => !p.canceledAt);
+    if (firstPay && input.docDate > fromDbDate(firstPay.payDate))
+      throw new BusinessError("AFTER_PAYMENT", `전표일은 첫 ${t.pay}일 ${fromDbDate(firstPay.payDate)}보다 늦을 수 없습니다. 더 이른 날짜를 입력하세요.`, "docDate");
+
+    const amounts = computeAmounts(before.kind, input, before.vatRounding);
+    const paid = await paidOf(tx, input.id);
+    if (amounts.totalAmount < paid)
+      throw new BusinessError("BELOW_PAID", `합계 ${formatWon(amounts.totalAmount)}원이 이미 등록된 ${t.pay}액 ${formatWon(paid)}원보다 작습니다. 합계를 늘리거나 ${t.pay}을 먼저 취소하세요.`, "lines");
+
+    await tx.documentLine.deleteMany({ where: { documentId: input.id } });
+    const after = await tx.document.update({
+      where: { id: input.id },
+      data: {
+        partnerId: input.partnerId, docDate: toDbDate(input.docDate), dueDate: toDbDate(input.dueDate), taxType: input.taxType,
+        memo: input.memo, ...amounts, version: { increment: 1 }, lines: { create: lineRows(input.lines) },
+      },
+      include: { lines: { orderBy: { seq: "asc" } } },
+    });
+    await recordAudit(tx, { actorId: ctx.actorId, action: "UPDATE", entity: "Document", entityId: input.id, before, after });
+    return after;
+  }, TX);
+}
+
+export async function deleteDocument(db: Db, input: DeleteDocumentInput, ctx: Context) {
+  return db.$transaction(async (tx) => {
+    const before = await lockForEdit(tx, input.id, input.version);
+    if (await paidOf(tx, input.id)) {
+      const t = TERMS[before.kind];
+      throw new BusinessError("HAS_PAYMENT", `${t.pay} 내역이 있어 삭제할 수 없습니다. ${t.pay}을 먼저 취소하세요.`);
+    }
+    const after = await tx.document.update({ where: { id: input.id }, data: { deletedAt: new Date(), version: { increment: 1 } } });
+    await recordAudit(tx, { actorId: ctx.actorId, action: "DELETE", entity: "Document", entityId: input.id, before, after });
+    return after;
+  }, TX);
+}
+
+export async function updatePaymentMemo(db: Db, input: PaymentMemoInput, ctx: Context) {
+  return db.$transaction(async (tx) => {
+    const before = await tx.payment.findUnique({ where: { id: input.paymentId } });
+    if (!before || before.canceledAt) throw new BusinessError("NOT_FOUND", "수정할 수 있는 결제가 아닙니다. 화면을 새로 고치세요.");
+    const { count } = await tx.payment.updateMany({ where: { id: input.paymentId, canceledAt: null }, data: { memo: input.memo } });
+    if (!count) throw new BusinessError("NOT_FOUND", "그사이 취소된 결제입니다. 화면을 새로 고치세요.");
+    await recordAudit(tx, { actorId: ctx.actorId, action: "UPDATE", entity: "Payment", entityId: input.paymentId, before, after: { ...before, memo: input.memo } });
   }, TX);
 }
 

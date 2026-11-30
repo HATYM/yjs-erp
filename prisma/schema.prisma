@@ -88,6 +88,8 @@ model Document {
   totalAmount  BigInt
   memo         String              @default("")
   version      Int                 @default(1)
+  /// 두 번 눌러도 한 건만 등록되게 하는 키
+  idempotencyKey String?           @unique @db.Uuid
   createdBy    String              @db.Uuid
   createdAt    DateTime            @default(now()) @db.Timestamptz(3)
   updatedAt    DateTime            @updatedAt @db.Timestamptz(3)

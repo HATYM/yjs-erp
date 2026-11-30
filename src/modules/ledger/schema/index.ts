@@ -12,8 +12,7 @@ const won = (min: bigint) => z.string().transform((text, ctx) => {
   return value;
 });
 
-export const documentSchema = z.object({
-  kind: z.enum(["SALES", "PURCHASE"]),
+const documentFields = z.object({
   partnerId: z.uuid("거래처를 선택하세요."),
   docDate: date,
   dueDate: date,
@@ -27,7 +26,23 @@ export const documentSchema = z.object({
     quantity: z.number().int("수량은 정수로 입력하세요.").min(1, "수량은 1 이상이어야 합니다.").max(1_000_000),
     unitPrice: won(1n),
   })).min(1, "품목을 한 줄 이상 입력하세요.").max(200),
-}).refine((d) => d.dueDate >= d.docDate, { path: ["dueDate"], message: "만기는 전표일과 같거나 이후여야 합니다." });
+});
+const isDueValid = (d: { docDate: string; dueDate: string }) => d.dueDate >= d.docDate;
+const dueIssue = { path: ["dueDate"], message: "만기는 전표일과 같거나 이후여야 합니다." };
+
+export const documentSchema = documentFields.extend({
+  kind: z.enum(["SALES", "PURCHASE"]),
+  idempotencyKey: z.uuid().optional(),
+}).refine(isDueValid, dueIssue);
+
+export const updateDocumentSchema = documentFields.extend({
+  id: z.uuid(),
+  /** 수정 화면을 열었을 때의 버전. 그사이 다른 사람이 고쳤으면 거부한다 */
+  version: z.number().int(),
+}).refine(isDueValid, dueIssue);
+
+export const deleteDocumentSchema = z.object({ id: z.uuid(), version: z.number().int() });
+export const paymentMemoSchema = z.object({ paymentId: z.uuid(), memo: z.string().trim().max(500) });
 
 export const paymentSchema = z.object({
   documentId: z.uuid(),
@@ -45,5 +60,8 @@ export const cancelPaymentSchema = z.object({
 });
 
 export type DocumentInput = z.output<typeof documentSchema>;
+export type UpdateDocumentInput = z.output<typeof updateDocumentSchema>;
+export type DeleteDocumentInput = z.output<typeof deleteDocumentSchema>;
+export type PaymentMemoInput = z.output<typeof paymentMemoSchema>;
 export type PaymentInput = z.output<typeof paymentSchema>;
 export type CancelPaymentInput = z.output<typeof cancelPaymentSchema>;
