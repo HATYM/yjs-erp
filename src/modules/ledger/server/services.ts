@@ -1,0 +1,144 @@
+import { fromDbDate, toDbDate } from "@/lib/clock";
+import type { Db, Tx } from "@/lib/db";
+import { BusinessError } from "@/lib/errors";
+import { formatWon, MAX_AMOUNT } from "@/lib/money";
+import { recordAudit } from "@/modules/audit";
+import { calcTotals, checkPayment, documentStatus, formatDocNo, isVatOverrideAllowed, lineSupply, TERMS, type DocKind } from "../lib";
+import type { CancelPaymentInput, DocumentInput, PaymentInput } from "../schema";
+
+// 권한은 검사하지 않는다. 화면과 API 에서는 authorizedAction(Phase 2)을 통해서만 호출할 것.
+export type Context = { actorId: string; today: string };
+
+async function nextDocNo(tx: Tx, kind: DocKind, docDate: string): Promise<string> {
+  const yymm = docDate.slice(2, 4) + docDate.slice(5, 7);
+  const [row] = await tx.$queryRaw<{ lastSeq: number }[]>`
+    INSERT INTO "DocCounter" (kind, yymm, "lastSeq") VALUES (${kind}::"DocKind", ${yymm}, 1)
+    ON CONFLICT (kind, yymm) DO UPDATE SET "lastSeq" = "DocCounter"."lastSeq" + 1
+    RETURNING "lastSeq"`;
+  if (!row) throw new Error("채번 실패");
+  return formatDocNo(kind, docDate, row.lastSeq);
+}
+
+/** 결제와 전표 수정이 같은 전표를 동시에 다루지 못하게 잠근다. 여러 건은 항상 id 순으로 잠가 교착을 막는다 */
+export async function lockDocuments(tx: Tx, ids: string[]) {
+  await tx.$queryRaw`SELECT id FROM "Document" WHERE id = ANY(${ids}::uuid[]) ORDER BY id FOR UPDATE`;
+}
+
+export async function paidOf(tx: Tx, documentId: string): Promise<bigint> {
+  const { _sum } = await tx.paymentAllocation.aggregate({
+    where: { documentId, payment: { canceledAt: null } }, _sum: { amount: true },
+  });
+  return _sum.amount ?? 0n;
+}
+
+// 동시 등록이 몰려도 순서를 기다리도록 여유를 둔다.
+const TX = { maxWait: 15_000, timeout: 15_000 };
+
+export async function createDocument(db: Db, input: DocumentInput, ctx: Context) {
+  const t = TERMS[input.kind];
+  return db.$transaction(async (tx) => {
+    const partner = await tx.partner.findUnique({ where: { id: input.partnerId } });
+    if (!partner?.isActive)
+      throw new BusinessError("PARTNER_INACTIVE", "사용할 수 없는 거래처입니다. 사용 중인 거래처를 선택하세요.", "partnerId");
+    if (!(input.kind === "SALES" ? partner.isSales : partner.isPurchase))
+      throw new BusinessError("PARTNER_TYPE", `${partner.name}은(는) ${t.party}가 아닙니다. 거래처 관리에서 유형을 확인하세요.`, "partnerId");
+    if (input.docDate > ctx.today)
+      throw new BusinessError("FUTURE_DATE", "전표일은 오늘 이후로 정할 수 없습니다. 오늘이나 이전 날짜를 입력하세요.", "docDate");
+
+    const company = await tx.company.findFirstOrThrow();
+    const totals = calcTotals(input.lines, input.taxType, company.vatRounding);
+    const vat = input.vatOverride ?? totals.vat;
+    if (!isVatOverrideAllowed(input.kind, input.taxType, totals.vat, vat))
+      throw new BusinessError("VAT_OVERRIDE", `부가세는 계산값 ${formatWon(totals.vat)}원을 사용합니다. 매입 과세 전표만 ±10원까지 고칠 수 있습니다.`, "vatOverride");
+    if (totals.supply + vat > MAX_AMOUNT)
+      throw new BusinessError("TOO_LARGE", "합계 금액이 너무 큽니다. 수량과 단가를 확인하세요.", "lines");
+
+    const document = await tx.document.create({
+      data: {
+        kind: input.kind, docNo: await nextDocNo(tx, input.kind, input.docDate),
+        companyId: company.id, partnerId: partner.id,
+        docDate: toDbDate(input.docDate), dueDate: toDbDate(input.dueDate),
+        taxType: input.taxType, vatRounding: company.vatRounding,
+        supplyAmount: totals.supply, vatAmount: vat, totalAmount: totals.supply + vat,
+        memo: input.memo, createdBy: ctx.actorId,
+        lines: { create: input.lines.map((l, i) => ({ ...l, seq: i + 1, supplyAmount: lineSupply(l) })) },
+      },
+      include: { lines: true },
+    });
+    await recordAudit(tx, { actorId: ctx.actorId, action: "CREATE", entity: "Document", entityId: document.id, after: document });
+    return document;
+  }, TX);
+}
+
+export async function registerPayment(db: Db, input: PaymentInput, ctx: Context) {
+  return db.$transaction(async (tx) => {
+    await lockDocuments(tx, [input.documentId]);
+    const doc = await tx.document.findFirst({ where: { id: input.documentId, deletedAt: null } });
+    if (!doc) throw new BusinessError("NOT_FOUND", "전표를 찾을 수 없습니다. 목록을 새로 고친 뒤 다시 시도하세요.");
+    const t = TERMS[doc.kind];
+
+    const duplicate = await tx.payment.findUnique({
+      where: { idempotencyKey: input.idempotencyKey }, include: { allocations: true },
+    });
+    if (duplicate) {
+      const same = duplicate.createdBy === ctx.actorId && duplicate.amount === input.amount && duplicate.canceledAt === null
+        && fromDbDate(duplicate.payDate) === input.payDate && duplicate.method === input.method
+        && duplicate.allocations.some((a) => a.documentId === doc.id);
+      if (same) return duplicate;
+      throw new BusinessError("DUPLICATE", "이미 처리된 요청입니다. 화면을 새로 고친 뒤 다시 등록하세요.");
+    }
+
+    const balance = doc.totalAmount - (await paidOf(tx, doc.id));
+    const problem = checkPayment({ amount: input.amount, balance, payDate: input.payDate, docDate: fromDbDate(doc.docDate), today: ctx.today });
+    if (problem) {
+      const [message, field] = {
+        TOO_SMALL: [`${t.pay}액을 1원 이상 입력하세요.`, "amount"],
+        OVER_BALANCE: [`${t.pay}액이 잔액 ${formatWon(balance)}원보다 큽니다. 잔액 이하로 입력하세요.`, "amount"],
+        FUTURE: [`${t.pay}일은 오늘 이후로 정할 수 없습니다. 오늘이나 이전 날짜를 입력하세요.`, "payDate"],
+        BEFORE_DOCUMENT: [`${t.pay}일이 전표일 ${fromDbDate(doc.docDate)}보다 빠릅니다. 전표일 이후 날짜를 입력하세요.`, "payDate"],
+      }[problem] as [string, string];
+      throw new BusinessError(problem, message, field);
+    }
+
+    const payment = await tx.payment.create({
+      data: {
+        kind: doc.kind === "SALES" ? "RECEIPT" : "DISBURSEMENT", partnerId: doc.partnerId,
+        payDate: toDbDate(input.payDate), amount: input.amount, method: input.method, memo: input.memo,
+        idempotencyKey: input.idempotencyKey, createdBy: ctx.actorId,
+        allocations: { create: { documentId: doc.id, amount: input.amount } },
+      },
+      include: { allocations: true },
+    });
+    await recordAudit(tx, { actorId: ctx.actorId, action: "CREATE", entity: "Payment", entityId: payment.id, after: payment });
+    return payment;
+  }, TX);
+}
+
+export async function cancelPayment(db: Db, input: CancelPaymentInput, ctx: Context) {
+  return db.$transaction(async (tx) => {
+    const allocations = await tx.paymentAllocation.findMany({ where: { paymentId: input.paymentId } });
+    await lockDocuments(tx, allocations.map((a) => a.documentId));
+    const before = await tx.payment.findUnique({ where: { id: input.paymentId } });
+    if (!before) throw new BusinessError("NOT_FOUND", "결제 내역을 찾을 수 없습니다. 화면을 새로 고치세요.");
+    if (before.canceledAt) throw new BusinessError("ALREADY_CANCELED", "이미 취소된 결제입니다. 화면을 새로 고치세요.");
+    const after = await tx.payment.update({
+      where: { id: before.id },
+      data: { canceledAt: new Date(), canceledBy: ctx.actorId, cancelReason: input.reason },
+    });
+    await recordAudit(tx, { actorId: ctx.actorId, action: "CANCEL", entity: "Payment", entityId: before.id, before, after });
+    return after;
+  }, TX);
+}
+
+export async function getDocumentBalance(db: Db | Tx, documentId: string, today: string) {
+  const doc = await db.document.findFirst({
+    where: { id: documentId, deletedAt: null },
+    include: { allocations: { where: { payment: { canceledAt: null } } } },
+  });
+  if (!doc) return null;
+  const paid = doc.allocations.reduce((sum, a) => sum + a.amount, 0n);
+  return {
+    docNo: doc.docNo, total: doc.totalAmount, paid, balance: doc.totalAmount - paid,
+    payCount: doc.allocations.length, status: documentStatus(doc.totalAmount, paid, fromDbDate(doc.dueDate), today),
+  };
+}

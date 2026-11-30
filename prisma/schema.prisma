@@ -1,0 +1,239 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum VatRounding {
+  FLOOR
+  ROUND
+}
+
+enum DocKind {
+  SALES
+  PURCHASE
+}
+
+enum TaxType {
+  TAXABLE
+  EXEMPT
+  ZERO
+}
+
+enum PaymentKind {
+  RECEIPT
+  DISBURSEMENT
+}
+
+enum PaymentMethod {
+  TRANSFER
+  NOTE
+  CARD
+  CASH
+  OFFSET
+}
+
+enum Role {
+  ADMIN
+  ACCOUNTING
+  SALES
+  VIEWER
+}
+
+model Company {
+  id          String      @id @default(uuid()) @db.Uuid
+  name        String
+  bizNo       String?
+  ceo         String?
+  vatRounding VatRounding @default(FLOOR)
+  documents   Document[]
+}
+
+model Partner {
+  id         String     @id @default(uuid()) @db.Uuid
+  name       String
+  bizNo      String     @unique
+  ceo        String     @default("")
+  contact    String     @default("")
+  phone      String     @default("")
+  email      String     @default("")
+  address    String     @default("")
+  isSales    Boolean    @default(false)
+  isPurchase Boolean    @default(false)
+  termDays   Int        @default(30)
+  memo       String     @default("")
+  isActive   Boolean    @default(true)
+  version    Int        @default(1)
+  createdAt  DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime   @updatedAt @db.Timestamptz(3)
+  documents  Document[]
+  payments   Payment[]
+}
+
+model Document {
+  id           String              @id @default(uuid()) @db.Uuid
+  kind         DocKind
+  docNo        String              @unique
+  companyId    String              @db.Uuid
+  partnerId    String              @db.Uuid
+  docDate      DateTime            @db.Date
+  dueDate      DateTime            @db.Date
+  taxType      TaxType             @default(TAXABLE)
+  vatRounding  VatRounding
+  supplyAmount BigInt
+  vatAmount    BigInt
+  totalAmount  BigInt
+  memo         String              @default("")
+  version      Int                 @default(1)
+  createdBy    String              @db.Uuid
+  createdAt    DateTime            @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime            @updatedAt @db.Timestamptz(3)
+  deletedAt    DateTime?           @db.Timestamptz(3)
+  company      Company             @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  partner      Partner             @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  creator      User                @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  lines        DocumentLine[]
+  allocations  PaymentAllocation[]
+
+  @@index([kind, partnerId, docDate])
+  @@index([kind, dueDate])
+}
+
+model DocumentLine {
+  id           String   @id @default(uuid()) @db.Uuid
+  documentId   String   @db.Uuid
+  seq          Int
+  itemName     String
+  spec         String   @default("")
+  quantity     Int
+  unitPrice    BigInt
+  supplyAmount BigInt
+  document     Document @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@unique([documentId, seq])
+}
+
+model Payment {
+  id             String              @id @default(uuid()) @db.Uuid
+  kind           PaymentKind
+  partnerId      String              @db.Uuid
+  payDate        DateTime            @db.Date
+  amount         BigInt
+  method         PaymentMethod
+  memo           String              @default("")
+  idempotencyKey String              @unique @db.Uuid
+  createdBy      String              @db.Uuid
+  createdAt      DateTime            @default(now()) @db.Timestamptz(3)
+  canceledAt     DateTime?           @db.Timestamptz(3)
+  canceledBy     String?             @db.Uuid
+  cancelReason   String?
+  partner        Partner             @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  creator        User                @relation("createdPayments", fields: [createdBy], references: [id], onDelete: Restrict)
+  canceler       User?               @relation("canceledPayments", fields: [canceledBy], references: [id], onDelete: Restrict)
+  allocations    PaymentAllocation[]
+
+  @@index([partnerId, payDate])
+  @@index([kind, payDate])
+}
+
+model PaymentAllocation {
+  paymentId  String   @db.Uuid
+  documentId String   @db.Uuid
+  amount     BigInt
+  payment    Payment  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  document   Document @relation(fields: [documentId], references: [id], onDelete: Restrict)
+
+  @@id([paymentId, documentId])
+  @@index([documentId])
+}
+
+model DocCounter {
+  kind    DocKind
+  yymm    String
+  lastSeq Int
+
+  @@id([kind, yymm])
+}
+
+model AuditLog {
+  id       BigInt   @id @default(autoincrement())
+  actorId  String   @db.Uuid
+  at       DateTime @default(now()) @db.Timestamptz(3)
+  action   String
+  entity   String
+  entityId String
+  before   Json?
+  after    Json?
+  actor    User     @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([entity, entityId])
+  @@index([at])
+}
+
+// ── 인증 (Better Auth 규격 + 역할) ─────────────────────────────
+model User {
+  id                 String     @id @default(uuid()) @db.Uuid
+  name               String
+  email              String     @unique
+  emailVerified      Boolean    @default(false)
+  image              String?
+  role               Role       @default(VIEWER)
+  isActive           Boolean    @default(true)
+  mustChangePassword Boolean    @default(true)
+  createdAt          DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt          DateTime   @updatedAt @db.Timestamptz(3)
+  sessions           Session[]
+  accounts           Account[]
+  documents          Document[]
+  createdPayments    Payment[]  @relation("createdPayments")
+  canceledPayments   Payment[]  @relation("canceledPayments")
+  auditLogs          AuditLog[]
+}
+
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  token     String   @unique
+  expiresAt DateTime @db.Timestamptz(3)
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+model Account {
+  id                    String    @id @default(uuid()) @db.Uuid
+  userId                String    @db.Uuid
+  accountId             String
+  providerId            String
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime? @db.Timestamptz(3)
+  refreshTokenExpiresAt DateTime? @db.Timestamptz(3)
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt             DateTime  @updatedAt @db.Timestamptz(3)
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([providerId, accountId])
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id @default(uuid()) @db.Uuid
+  identifier String
+  value      String
+  expiresAt  DateTime @db.Timestamptz(3)
+  createdAt  DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(3)
+
+  @@index([identifier])
+}
