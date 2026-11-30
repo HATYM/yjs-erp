@@ -10,3 +10,5 @@ src/generated/
 next-env.d.ts
 .claude/settings.local.json
 *.log
+*.crt
+*.pem

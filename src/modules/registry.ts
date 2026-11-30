@@ -27,4 +27,5 @@ export const MODULES: readonly ModuleDef[] = [
   { id: "quotes", title: "견적서", path: "/quotes", group: "영업", description: "견적서 작성·발송, 매출 전표로 전환", icon: "file", tone: "neutral", permission: "ledger.read", ready: false },
   { id: "company", title: "자사 정보", path: "/settings/company", group: "설정", description: "상호와 부가세 처리 방식", icon: "file", tone: "neutral", permission: "settings.manage", ready: true, home: false },
   { id: "users", title: "사용자·권한", path: "/settings/users", group: "설정", description: "계정과 권한 관리", icon: "file", tone: "neutral", permission: "settings.manage", ready: true, home: false },
+  { id: "audit", title: "감사 로그", path: "/settings/audit", group: "설정", description: "변경 이력 조회", icon: "file", tone: "neutral", permission: "audit.read", ready: true, home: false },
 ];

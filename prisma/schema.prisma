@@ -173,6 +173,7 @@ model AuditLog {
 
   @@index([entity, entityId])
   @@index([at])
+  @@index([actorId])
 }
 
 // ── 인증 (Better Auth 규격 + 역할) ─────────────────────────────

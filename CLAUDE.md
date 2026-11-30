@@ -1,6 +1,6 @@
 # 용진솔루션 통합 업무 시스템
 
-현재 단계: **Phase 4 구현 완료, Phase 5 대기**. 질문은 모두 기본안으로 승인됨(2026-11-30).
+현재 단계: **Phase 5까지 구현 완료 (실제 배포는 안 함)**. 질문은 모두 기본안으로 승인됨(2026-11-30).
 계획은 `docs/PLAN.md`, 결정 사항은 `docs/QUESTIONS.md`, 화면 원본은 `docs/prototype/yj-ledger.html`.
 
 ## 스택
@@ -41,6 +41,8 @@ npm run check        # 타입 + 린트
 - `"use server"` 파일에는 `authorizedAction` 으로 감싼 함수만 export 한다.
 - `/api/auth` 는 로그인·로그아웃·세션 조회만 연다. 나머지 계정 변경은 감사 로그가 남는 Server Action 으로 한다.
 - 엑셀은 모듈이 `SheetSpec` 을 만들고 `src/io/xlsx.ts` 가 파일로 바꾼다. 이카운트 변환기는 `src/io/ecount/` 에 추가한다. 내려받기는 감사 로그(EXPORT)에 남긴다.
+- 운영은 Vercel + Supabase(`docs/DEPLOY.md`). Supabase Data API 역할(anon·authenticated·service_role)에는 어떤 권한도 주지 않는다. 운영 접속 정보는 `.env.deploy` 에만 둔다.
+- 원격 DB 접속은 `DATABASE_CA_CERT` 로 인증서를 검증한다. 검증을 끄는 옵션을 넣지 않는다.
 - 사용자 변경은 감사 로그에 비밀번호·해시가 들어가지 않게 `SAFE` 열만 읽는다. 임시 비밀번호는 화면에 한 번만 보여 준다.
 - `uuid` override 는 ExcelJS 4.4 의 취약점(GHSA-w5hq-g745-h8pq) 때문.
 - 원격 저장소(HATYM/yjs-erp)는 **공개**다. push 는 사용자가 요청할 때만 하고, 커밋 작성자는 GitHub 비공개 주소를 쓴다(로컬 설정됨).
