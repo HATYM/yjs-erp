@@ -44,6 +44,7 @@ npm run check        # 타입 + 린트
 - 운영은 Vercel + Supabase(`docs/DEPLOY.md`). Supabase Data API 역할(anon·authenticated·service_role)에는 어떤 권한도 주지 않는다. 운영 접속 정보는 `.env.deploy` 에만 둔다.
 - `scripts/setup-production.ts` 의 터미널 출력과 `.env.vercel` 내용은 읽거나 출력하지 않는다.
 - 테이블을 추가하는 마이그레이션은 끝에 `SELECT yjs_app_policies();` 를 넣는다(Supabase 가 RLS 를 자동으로 켬). 운영 적용은 `scripts/setup-production.ps1 -MigrateOnly`.
+- 사이트 비밀번호(`modules/vault`)는 `VAULT_KEY`(AES-256-GCM)로 암호화한다. 키를 잃으면 복구할 수 없다. 평문·암호문을 감사 로그나 화면 목록에 넣지 않는다.
 - 원격 DB 접속은 `DATABASE_CA_CERT` 로 인증서를 검증한다. 검증을 끄는 옵션을 넣지 않는다.
 - 사용자 변경은 감사 로그에 비밀번호·해시가 들어가지 않게 `SAFE` 열만 읽는다. 임시 비밀번호는 화면에 한 번만 보여 준다.
 - `uuid` override 는 ExcelJS 4.4 의 취약점(GHSA-w5hq-g745-h8pq) 때문.

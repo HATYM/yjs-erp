@@ -20,6 +20,6 @@ export default defineConfig({
     command: "node node_modules/next/dist/bin/next start -H localhost -p 3100",
     url: `${baseURL}/login`,
     reuseExistingServer: false,
-    env: { DATABASE_URL: process.env.E2E_URL, BETTER_AUTH_URL: baseURL, BETTER_AUTH_SECRET: randomBytes(32).toString("hex") },
+    env: { VAULT_KEY: randomBytes(32).toString("hex"), DATABASE_URL: process.env.E2E_URL, BETTER_AUTH_URL: baseURL, BETTER_AUTH_SECRET: randomBytes(32).toString("hex") },
   },
 });

@@ -20,6 +20,7 @@ export const PERMISSIONS = {
   "settings.manage": ADMIN,
   "audit.read": ADMIN,
   "account.self": ALL,
+  "vault.manage": FINANCE,
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

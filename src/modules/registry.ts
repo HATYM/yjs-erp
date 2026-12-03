@@ -25,6 +25,7 @@ export const MODULES: readonly ModuleDef[] = [
   { id: "partners", title: "거래처 원장", path: "/partners", group: "거래처 원장", description: "거래처별 일자순 증감과 잔액", icon: "book", tone: "neutral", permission: "partner.read", ready: true, metric: "partners" },
   { id: "rfq", title: "견적요청", path: "/rfq", group: "영업", description: "고객 요청 접수와 매입처 견적 의뢰", icon: "message", tone: "neutral", permission: "ledger.read", ready: false },
   { id: "quotes", title: "견적서", path: "/quotes", group: "영업", description: "견적서 작성·발송, 매출 전표로 전환", icon: "file", tone: "neutral", permission: "ledger.read", ready: false },
+  { id: "vault", title: "사이트 비밀번호", path: "/vault", group: "관리", description: "업무 사이트 계정과 비밀번호", icon: "file", tone: "neutral", permission: "vault.manage", ready: true, home: false },
   { id: "company", title: "자사 정보", path: "/settings/company", group: "설정", description: "상호와 부가세 처리 방식", icon: "file", tone: "neutral", permission: "settings.manage", ready: true, home: false },
   { id: "users", title: "사용자·권한", path: "/settings/users", group: "설정", description: "계정과 권한 관리", icon: "file", tone: "neutral", permission: "settings.manage", ready: true, home: false },
   { id: "audit", title: "감사 로그", path: "/settings/audit", group: "설정", description: "변경 이력 조회", icon: "file", tone: "neutral", permission: "audit.read", ready: true, home: false },

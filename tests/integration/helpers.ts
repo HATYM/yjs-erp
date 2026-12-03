@@ -9,7 +9,7 @@ export const app = createDb(process.env.TEST_DATABASE_URL!, 20);
 export const owner = createDb(ownerUrl);
 
 export async function reset() {
-  await owner.$executeRawUnsafe(`TRUNCATE "Company","Partner","Document","DocumentLine","Payment","PaymentAllocation","DocCounter","AuditLog","User","Session","Account","Verification" CASCADE`);
+  await owner.$executeRawUnsafe(`TRUNCATE "Company","Partner","Document","DocumentLine","Payment","PaymentAllocation","DocCounter","AuditLog","User","Session","Account","Verification","SiteCredential" CASCADE`);
 }
 export async function close() {
   await app.$disconnect();
