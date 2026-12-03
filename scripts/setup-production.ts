@@ -52,17 +52,18 @@ const emit = (type: "step" | "temp" | "done" | "error", text: string) => process
 async function main() {
   const input = JSON.parse(readFileSync(0, "utf8").replace(/^﻿/, "")) as Record<string, string>;
   const [ref = "", host = "", appUrl = ""] = [input.ref, input.host, input.appUrl];
+  const migrateOnly = input.migrateOnly === "yes";
   const password = cleanInput(input.password ?? "");
   secrets.add(password);
   if (!/^[a-z]{20}$/.test(ref) || !/^[a-z0-9-]+\.pooler\.supabase\.com$/.test(host) || !/^https:\/\/[a-z0-9.-]+$/.test(appUrl))
     throw new BusinessError("USAGE", "프로젝트 번호, Pooler 주소, 접속 주소를 확인하세요.");
   const admin = createUserSchema.safeParse({ name: input.name ?? "", email: input.email ?? "", role: "ADMIN" });
-  if (!admin.success) throw new BusinessError("INVALID", admin.error.issues.map((i) => i.message).join(" "));
+  if (!migrateOnly && !admin.success) throw new BusinessError("INVALID", admin.error.issues.map((i) => i.message).join(" "));
   if (!password) throw new BusinessError("EMPTY", "DB 비밀번호를 입력하세요.");
   if (!existsSync(CA_FILE)) throw new BusinessError("CA", `${CA_FILE} 이 없습니다. Supabase Database Settings 에서 인증서를 내려받아 프로젝트 폴더에 두세요.`);
   const ca = readFileSync(CA_FILE, "utf8");
   if (!ca.includes("BEGIN CERTIFICATE")) throw new BusinessError("CA", `${CA_FILE} 이 인증서 파일이 아닙니다.`);
-  if (existsSync(OUT_FILE)) throw new BusinessError("EXISTS", `${OUT_FILE} 이 이미 있습니다. Vercel 에 넣었다면 지우고 다시 실행하세요.`);
+  if (!migrateOnly && existsSync(OUT_FILE)) throw new BusinessError("EXISTS", `${OUT_FILE} 이 이미 있습니다. Vercel 에 넣었다면 지우고 다시 실행하세요.`);
 
   step = "DB 접속";
   const client = new pg.Client({ host, port: 5432, user: `postgres.${ref}`, database: "postgres", password, ssl: { ca, rejectUnauthorized: true }, connectionTimeoutMillis: 20_000 });
@@ -70,7 +71,10 @@ async function main() {
   emit("step", "1/4 DB 접속 확인 (인증서 검증됨)");
   const appPassword = randomBytes(24).toString("hex");
   secrets.add(appPassword);
-  try {
+  if (migrateOnly) {
+    await client.end();
+    emit("step", "2/4 앱 계정은 그대로 둡니다 (마이그레이션만)");
+  } else try {
     step = "앱 계정 만들기";
     const tables = await client.query("SELECT count(*)::int AS n FROM pg_tables WHERE schemaname = 'public'");
     const role = await client.query("SELECT 1 FROM pg_roles WHERE rolname = 'yjs_app'");
@@ -81,7 +85,7 @@ async function main() {
   } finally {
     await client.end();
   }
-  emit("step", "2/4 앱 계정 준비");
+  if (!migrateOnly) emit("step", "2/4 앱 계정 준비");
 
   step = "마이그레이션";
   const cert = path.resolve(CA_FILE).replaceAll("\\", "/");
@@ -100,7 +104,16 @@ async function main() {
   step = "첫 관리자";
   const owner = createDb(base, 1, ca);
   try {
-    const temp = await ensureAdmin(owner, admin.data);
+    if (migrateOnly) {
+      const blocked = await owner.$queryRaw<{ n: number }[]>`SELECT count(*)::int AS n FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND c.relrowsecurity AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname AND 'yjs_app' = ANY(p.roles))`;
+      if (blocked[0]?.n) throw new BusinessError("RLS", `앱 계정 정책이 없는 테이블이 ${blocked[0].n}개 있습니다.`);
+      const counts = await owner.$queryRaw<{ users: number; tables: number }[]>`SELECT (SELECT count(*)::int FROM "User") AS users, (SELECT count(*)::int FROM pg_tables WHERE schemaname = 'public') AS tables`;
+      emit("step", `4/4 정책 확인 (테이블 ${counts[0]?.tables}개, 사용자 ${counts[0]?.users}명)`);
+      emit("done", "완료");
+      rmSync(LOG_FILE, { force: true });
+      return;
+    }
+    const temp = await ensureAdmin(owner, admin.data!);
     if (temp) { secrets.add(temp); emit("temp", temp); }
     emit("step", temp ? "4/4 관리자 준비" : "4/4 이미 사용 중인 관리자가 있어 건너뜀");
   } finally {

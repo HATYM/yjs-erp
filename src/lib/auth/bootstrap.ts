@@ -19,6 +19,11 @@ export async function bootstrapAdmin(db: Db, input: { name: string; email: strin
       SELECT r.rolname AS role, c.relname AS name FROM pg_roles r CROSS JOIN pg_class c
       WHERE r.rolname = ANY(${externalRoles}) AND c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'v', 'p')
         AND has_table_privilege(r.oid, c.oid, 'SELECT, INSERT, UPDATE, DELETE')`;
+    const blocked = await tx.$queryRaw<{ name: string }[]>`
+      SELECT c.relname AS name FROM pg_class c
+      WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r', 'p') AND c.relrowsecurity
+        AND NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname = 'public' AND p.tablename = c.relname AND 'yjs_app' = ANY(p.roles))`;
+    if (blocked.length) throw new BusinessError("RLS", `행 수준 보안(RLS)이 켜진 테이블에 앱 계정 정책이 없습니다: ${blocked.map((b) => b.name).slice(0, 5).join(", ")}. 마이그레이션을 다시 적용하세요.`);
     if (exposed.length) throw new BusinessError("EXPOSED", `외부 API 역할이 테이블에 접근할 수 있습니다: ${exposed.map((e) => `${e.role}→${e.name}`).slice(0, 5).join(", ")}. docs/DEPLOY.md 의 Data API 항목을 확인하세요.`);
     if (await tx.user.count({ where: { accounts: { some: {} } } })) throw new BusinessError("EXISTS", "이미 사용자가 있습니다. 관리자 화면의 사용자·권한에서 추가하세요.");
     if (!(await tx.company.count())) await tx.company.create({ data: { name: input.company } });

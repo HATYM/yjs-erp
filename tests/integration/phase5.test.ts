@@ -68,3 +68,26 @@ describe("감사 로그 조회", () => {
     expect((await listAudit(app, f({ to: "2026-11-29" }))).rows.map((r) => r.entity)).toEqual(["Document"]);
   });
 });
+
+describe("Supabase 의 자동 RLS", () => {
+  it("RLS 가 켜져도 정책 함수로 앱 계정은 동작하고, 정책이 없으면 첫 관리자 생성이 거부된다", async () => {
+    const tables = (await owner.$queryRaw<{ t: string }[]>`SELECT relname AS t FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' AND relname <> '_prisma_migrations'`).map((r) => r.t);
+    const set = (on: boolean) => Promise.all(tables.map((t) => owner.$executeRawUnsafe(`ALTER TABLE "${t}" ${on ? "ENABLE" : "DISABLE"} ROW LEVEL SECURITY`)));
+    const drop = () => Promise.all(tables.map((t) => owner.$executeRawUnsafe(`DROP POLICY IF EXISTS yjs_app_all ON "${t}"`)));
+    try {
+      await drop();
+      await set(true);
+      await expect(app.rateLimit.create({ data: { key: "k", count: 1, lastRequest: 1n } })).rejects.toThrow("42501");
+      await expect(bootstrapAdmin(owner, input)).rejects.toMatchObject({ code: "RLS" });
+      await owner.$executeRawUnsafe("SELECT yjs_app_policies()");
+      await app.rateLimit.create({ data: { key: "k", count: 1, lastRequest: 1n } });
+      expect(await app.rateLimit.count()).toBe(1);
+      await bootstrapAdmin(owner, input);
+      expect(await app.user.count()).toBe(1);
+      await owner.$executeRawUnsafe("SELECT yjs_app_policies()"); // 두 번 불러도 안전
+    } finally {
+      await set(false);
+      await drop();
+    }
+  });
+});

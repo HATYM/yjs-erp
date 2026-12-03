@@ -1,5 +1,5 @@
 ﻿# 운영 DB 준비 입력 창. 비밀값은 화면의 이 창에서만 다루고 터미널·파일 기록에 남기지 않는다.
-param([Parameter(Mandatory)][string]$Ref, [Parameter(Mandatory)][string]$PoolerHost, [Parameter(Mandatory)][string]$AppUrl, [switch]$Preview)
+param([Parameter(Mandatory)][string]$Ref, [Parameter(Mandatory)][string]$PoolerHost, [Parameter(Mandatory)][string]$AppUrl, [switch]$Preview, [switch]$MigrateOnly)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 $root = Split-Path -Parent $PSScriptRoot
@@ -17,6 +17,7 @@ function Add-Row([string]$label, [int]$y, [bool]$hidden) {
 $pw = Add-Row 'Supabase DB 비밀번호 (재설정한 값을 Ctrl+V)' 15 $true
 $name = Add-Row '관리자 이름' 75 $false
 $mail = Add-Row '관리자 이메일 (로그인 아이디)' 135 $false
+if ($MigrateOnly) { $form.Text = '용진솔루션 운영 DB 마이그레이션'; $name.Enabled = $false; $mail.Enabled = $false; $name.Text = '-'; $mail.Text = '-' }
 
 $run = New-Object Windows.Forms.Button; $run.Text = '시작'; $run.Location = '20,205'; $run.Size = '120,36'; $form.Controls.Add($run); $form.AcceptButton = $run
 $status = New-Object Windows.Forms.TextBox; $status.Multiline = $true; $status.ReadOnly = $true; $status.ScrollBars = 'Vertical'
@@ -41,7 +42,7 @@ $timer.Add_Tick({
     try { $m = $line | ConvertFrom-Json } catch { $m = $null }
     if ($m) {
       if ($m.type -eq 'temp') { $temp.Text = $m.text; $tl.Visible = $true; $temp.Visible = $true; $copy.Visible = $true }
-      elseif ($m.type -eq 'done') { $script:finished = $true; Add-Status '완료되었습니다. 임시 비밀번호를 보관한 뒤 이 창을 닫으세요.' }
+      elseif ($m.type -eq 'done') { $script:finished = $true; Add-Status '완료되었습니다. 이 창을 닫으세요. 임시 비밀번호가 보이면 먼저 보관하세요.' }
       else { Add-Status $m.text }
     }
     $script:reader = $script:proc.StandardOutput.ReadLineAsync()
@@ -52,7 +53,7 @@ $run.Add_Click({
   if (-not $pw.Text -or -not $name.Text.Trim() -or -not $mail.Text.Trim()) { Add-Status '세 칸을 모두 채우세요.'; return }
   $run.Enabled = $false; $script:finished = $false
   $status.Text = "비밀번호 $($pw.Text.Trim().Length)글자. 진행 중입니다. 1~2분 걸릴 수 있습니다."
-  $json = @{ ref = $Ref; host = $PoolerHost; appUrl = $AppUrl; password = $pw.Text; name = $name.Text.Trim(); email = $mail.Text.Trim() } | ConvertTo-Json -Compress
+  $json = @{ ref = $Ref; host = $PoolerHost; appUrl = $AppUrl; password = $pw.Text; name = $name.Text.Trim(); email = $mail.Text.Trim(); migrateOnly = $(if ($MigrateOnly) { 'yes' } else { 'no' }) } | ConvertTo-Json -Compress
   $psi = New-Object Diagnostics.ProcessStartInfo
   $psi.FileName = (Get-Command node).Source
   $psi.Arguments = 'node_modules/tsx/dist/cli.mjs scripts/setup-production.ts'

@@ -150,6 +150,9 @@ WHERE r.rolname IN ('anon', 'authenticated', 'service_role')
 
 ## 업데이트 배포
 
+> 마이그레이션은 아래 명령의 입력 창에 DB 비밀번호만 넣어 적용합니다. 앱 계정 비밀번호는 바뀌지 않습니다.
+> `powershell -STA -ExecutionPolicy Bypass -File scripts/setup-production.ps1 -Ref <PROJECT-REF> -PoolerHost <POOLER-HOST> -AppUrl https://<접속 주소> -MigrateOnly`
+
 1. 로컬에서 `npm run check`, `npm test`, `npm run test:int`, `npm run test:e2e`를 모두 통과시킵니다.
 2. 마이그레이션이 있으면 백업 후 5절을 **먼저** 실행합니다. 이전 버전 앱과도 호환되게 작성하고, 열 삭제는 다음 배포로 미룹니다.
 3. `main`에 올리면 Vercel이 배포합니다.
