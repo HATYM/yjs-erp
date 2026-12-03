@@ -11,9 +11,10 @@ export function Panel({ title, action, children, className }: { title: React.Rea
   );
 }
 
-export function PageHead({ crumb, title, children, action }: { crumb?: string; title: string; children?: React.ReactNode; action?: React.ReactNode }) {
+/** sticky: 스크롤해도 제목과 버튼을 화면 위에 고정한다 (좁은 화면에서는 위쪽 메뉴 줄 아래) */
+export function PageHead({ crumb, title, children, action, sticky }: { crumb?: string; title: string; children?: React.ReactNode; action?: React.ReactNode; sticky?: boolean }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3">
+    <div className={cn("flex flex-wrap items-end justify-between gap-3", sticky && "sticky top-0 z-[5] -mx-4 -my-3 border-b border-line bg-bg px-4 py-3 max-[900px]:top-[var(--shell-top,0px)]")}>
       <div>
         {crumb && <span className="text-xs text-muted">{crumb}</span>}
         <h1 className="text-[22px] font-bold">{title}</h1>

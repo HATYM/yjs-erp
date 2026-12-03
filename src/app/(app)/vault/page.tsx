@@ -29,7 +29,7 @@ export default async function Page({ searchParams }: PageProps<"/vault">) {
   const hasKey = vaultKey() !== null;
   return (
     <>
-      <PageHead crumb="관리" title="사이트 비밀번호" action={hasKey && <Button asChild variant="primary"><Link scroll={false} href={join("form=new")}>+ 사이트 등록</Link></Button>}>
+      <PageHead sticky crumb="관리" title="사이트 비밀번호" action={hasKey && <Button asChild variant="primary"><Link scroll={false} href={join("form=new")}>+ 사이트 등록</Link></Button>}>
         관리자와 경리만 볼 수 있습니다. 비밀번호는 암호화해 저장하고, 볼 때마다 감사 로그에 남습니다.
       </PageHead>
       {!hasKey && <p role="alert" className="rounded-lg border border-danger bg-danger-tint px-[18px] py-3 text-danger">암호화 키(VAULT_KEY)가 설정되지 않았습니다. 설정 전에는 등록하거나 볼 수 없습니다.</p>}

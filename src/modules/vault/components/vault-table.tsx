@@ -10,7 +10,7 @@ import { deleteCredentialAction, revealCredentialAction } from "../server/action
 import type { CredentialRow } from "../server/services";
 
 const SHOW_SECONDS = 30;
-const td = "border-b border-line px-2.5 py-2 align-top";
+const td = "border-b border-line px-2.5 py-2 align-middle";
 
 function Secret({ id }: { id: string }) {
   const [value, setValue] = useState<string | null>(null);
@@ -31,13 +31,13 @@ function Secret({ id }: { id: string }) {
     setTimeout(() => setCopied(false), 2000);
   }
   return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      <span className="num min-w-[110px]" data-testid="secret">{value ?? "••••••••"}</span>
+    <div className="flex items-center gap-1.5 whitespace-nowrap">
+      <span className="num min-w-[88px]" data-testid="secret">{value ?? "••••••••"}</span>
       {value
         ? <Button size="sm" aria-label="가리기" onClick={() => { setValue(null); setLeft(0); }}><EyeOff size={13} aria-hidden />가리기 {left}초</Button>
         : <Button size="sm" aria-label="비밀번호 보기" disabled={reveal.busy} onClick={() => void reveal.run({ id })}><Eye size={13} aria-hidden />보기</Button>}
       <Button size="sm" aria-label="비밀번호 복사" onClick={() => void copy()}>{copied ? <Check size={13} aria-hidden /> : <Copy size={13} aria-hidden />}{copied ? "복사됨" : "복사"}</Button>
-      {reveal.error && <p role="alert" className="w-full text-[12.5px] text-danger">{reveal.error.message}</p>}
+      {reveal.error && <p role="alert" className="text-[12.5px] whitespace-normal text-danger">{reveal.error.message}</p>}
     </div>
   );
 }
@@ -68,13 +68,13 @@ export function VaultTable({ rows, editBase }: { rows: CredentialRow[]; editBase
           {rows.map((r) => (
             <tr key={r.id} className="hover:bg-sunk">
               <td className={cn(td, "font-medium whitespace-nowrap")}>{r.siteName}</td>
-              <td className={cn(td, "max-w-[220px] truncate")}>{r.url ? <a className="text-ar hover:underline" href={r.url} target="_blank" rel="noopener noreferrer">{r.url}</a> : <span className="text-muted">-</span>}</td>
+              <td className={td}>{r.url ? <a className="block max-w-[200px] truncate text-ar hover:underline" title={r.url} href={r.url} target="_blank" rel="noopener noreferrer">{r.url}</a> : <span className="text-muted">-</span>}</td>
               <td className={cn(td, "num")}>{r.username || <span className="text-muted">-</span>}</td>
               <td className={td}><Secret key={`${r.id}-${r.version}`} id={r.id} /></td>
               <td className={cn(td, "num whitespace-nowrap")}>{r.recordDate}</td>
-              <td className={cn(td, "min-w-[120px]")}>{r.note1}</td>
-              <td className={cn(td, "min-w-[120px]")}>{r.note2}</td>
-              <td className={cn(td, "whitespace-nowrap")}><div className="flex flex-wrap gap-1.5">
+              <td className={cn(td, "min-w-[80px]")}>{r.note1}</td>
+              <td className={cn(td, "min-w-[80px]")}>{r.note2}</td>
+              <td className={cn(td, "whitespace-nowrap")}><div className="flex gap-1.5">
                 <Button asChild size="sm"><Link scroll={false} aria-label={`${r.siteName} 수정`} href={editHref(r.id)}>수정</Link></Button>
                 <Remove id={r.id} name={r.siteName} />
               </div></td>
