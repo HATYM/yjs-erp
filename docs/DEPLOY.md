@@ -148,6 +148,14 @@ WHERE r.rolname IN ('anon', 'authenticated', 'service_role')
 
 시험 자료는 화면에서 삭제해도 이력으로 남습니다. 깨끗하게 시작하려면 시험을 마친 뒤 Supabase 프로젝트를 새로 만들어 1절부터 다시 진행하세요.
 
+## 관리자 임시 비밀번호 재발급
+
+관리자 비밀번호를 잊었거나 임시 비밀번호를 놓쳤을 때, DB 비밀번호와 관리자 이메일만 넣어 새 임시 비밀번호를 받습니다. 사이트 설정은 바뀌지 않습니다.
+
+```powershell
+powershell -STA -ExecutionPolicy Bypass -File scripts/setup-production.ps1 -Ref <PROJECT-REF> -PoolerHost <POOLER-HOST> -AppUrl https://<접속 주소> -ResetAdmin
+```
+
 ## 업데이트 배포
 
 > 마이그레이션은 아래 명령의 입력 창에 DB 비밀번호만 넣어 적용합니다. 앱 계정 비밀번호는 바뀌지 않습니다.

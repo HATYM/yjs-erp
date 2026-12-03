@@ -47,28 +47,70 @@ export async function ensureAdmin(db: Db, admin: { name: string; email: string }
   return password;
 }
 
+/**
+ * 관리자 임시 비밀번호를 다시 발급한다. DB 소유자 비밀번호를 아는 사람만 실행할 수 있다.
+ * 새 비밀번호는 첫 로그인 때 바꿔야 하고, 기존 로그인은 모두 끊는다. 감사 로그에 남긴다.
+ */
+export async function reissueAdmin(db: Db, email: string): Promise<string> {
+  const target = await db.user.findFirst({ where: { email: email.trim().toLowerCase(), role: "ADMIN", accounts: { some: { providerId: "credential" } } } });
+  if (!target) {
+    const admins = await db.user.findMany({ where: { role: "ADMIN", accounts: { some: { providerId: "credential" } } }, select: { email: true, isActive: true }, orderBy: { email: "asc" } });
+    throw new BusinessError("NO_ADMIN", admins.length
+      ? `그 이메일의 관리자가 없습니다. 등록된 관리자: ${admins.map((a) => a.email + (a.isActive ? "" : " (사용 중지)")).join(", ")}`
+      : "등록된 관리자가 없습니다. 처음 설치 모드로 관리자를 만드세요.");
+  }
+  if (!target.isActive) throw new BusinessError("INACTIVE", "사용이 중지된 관리자입니다. 다른 관리자에게 다시 사용하도록 요청하세요.");
+  const password = randomBytes(12).toString("base64url");
+  const hash = await hashPassword(password);
+  await db.$transaction(async (tx) => {
+    await tx.account.updateMany({ where: { userId: target.id, providerId: "credential" }, data: { password: hash } });
+    await tx.user.update({ where: { id: target.id }, data: { mustChangePassword: true } });
+    await tx.session.deleteMany({ where: { userId: target.id } });
+    await tx.auditLog.create({ data: { actorId: target.id, action: "RESET_PASSWORD", entity: "User", entityId: target.id, after: { via: "setup-production" } } });
+  });
+  return password;
+}
+
 const emit = (type: "step" | "temp" | "done" | "error", text: string) => process.stdout.write(`${JSON.stringify({ type, text })}\n`);
 
 async function main() {
   const input = JSON.parse(readFileSync(0, "utf8").replace(/^﻿/, "")) as Record<string, string>;
   const [ref = "", host = "", appUrl = ""] = [input.ref, input.host, input.appUrl];
   const migrateOnly = input.migrateOnly === "yes";
+  const resetAdmin = input.mode === "reset-admin";
   const password = cleanInput(input.password ?? "");
   secrets.add(password);
   if (!/^[a-z]{20}$/.test(ref) || !/^[a-z0-9-]+\.pooler\.supabase\.com$/.test(host) || !/^https:\/\/[a-z0-9.-]+$/.test(appUrl))
     throw new BusinessError("USAGE", "프로젝트 번호, Pooler 주소, 접속 주소를 확인하세요.");
   const admin = createUserSchema.safeParse({ name: input.name ?? "", email: input.email ?? "", role: "ADMIN" });
-  if (!migrateOnly && !admin.success) throw new BusinessError("INVALID", admin.error.issues.map((i) => i.message).join(" "));
+  if (resetAdmin && !admin.data?.email && !/@/.test(input.email ?? "")) throw new BusinessError("INVALID", "관리자 이메일을 입력하세요.");
+  if (!migrateOnly && !resetAdmin && !admin.success) throw new BusinessError("INVALID", admin.error.issues.map((i) => i.message).join(" "));
   if (!password) throw new BusinessError("EMPTY", "DB 비밀번호를 입력하세요.");
   if (!existsSync(CA_FILE)) throw new BusinessError("CA", `${CA_FILE} 이 없습니다. Supabase Database Settings 에서 인증서를 내려받아 프로젝트 폴더에 두세요.`);
   const ca = readFileSync(CA_FILE, "utf8");
   if (!ca.includes("BEGIN CERTIFICATE")) throw new BusinessError("CA", `${CA_FILE} 이 인증서 파일이 아닙니다.`);
-  if (!migrateOnly && existsSync(OUT_FILE)) throw new BusinessError("EXISTS", `${OUT_FILE} 이 이미 있습니다. Vercel 에 넣었다면 지우고 다시 실행하세요.`);
+  if (!migrateOnly && !resetAdmin && existsSync(OUT_FILE)) throw new BusinessError("EXISTS", `${OUT_FILE} 이 이미 있습니다. Vercel 에 넣었다면 지우고 다시 실행하세요.`);
 
   step = "DB 접속";
   const client = new pg.Client({ host, port: 5432, user: `postgres.${ref}`, database: "postgres", password, ssl: { ca, rejectUnauthorized: true }, connectionTimeoutMillis: 20_000 });
   await client.connect();
   emit("step", "1/4 DB 접속 확인 (인증서 검증됨)");
+  if (resetAdmin) {
+    await client.end();
+    step = "임시 비밀번호 재발급";
+    const owner = createDb(`postgresql://postgres.${ref}:${encodeURIComponent(password)}@${host}:5432/postgres`, 1, ca);
+    try {
+      const temp = await reissueAdmin(owner, input.email ?? "");
+      secrets.add(temp);
+      emit("temp", temp);
+      emit("step", "2/2 임시 비밀번호를 새로 발급했습니다. 이전 비밀번호와 로그인은 더 이상 쓸 수 없습니다.");
+    } finally {
+      await owner.$disconnect();
+    }
+    emit("done", "완료");
+    rmSync(LOG_FILE, { force: true });
+    return;
+  }
   const appPassword = randomBytes(24).toString("hex");
   secrets.add(appPassword);
   if (migrateOnly) {
