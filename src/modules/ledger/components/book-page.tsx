@@ -40,7 +40,7 @@ export async function BookPage({ kind, user, params }: { kind: DocKind; user: Cu
 
   return (
     <>
-      <PageHead crumb="거래처 원장" title={t.title} action={canCreate && <Button asChild variant={t.tone}><Link scroll={false} href={bookHref(kind, filter, { page: filter.page, form: "new" })}>+ {t.doc} 등록</Link></Button>}>
+      <PageHead sticky crumb="거래처 원장" title={t.title} action={canCreate && <Button asChild variant={t.tone}><Link scroll={false} href={bookHref(kind, filter, { page: filter.page, form: "new" })}>+ {t.doc} 등록</Link></Button>}>
         {kind === "SALES" ? "용진솔루션이 매출처에 판매하고 아직 받지 못한 금액입니다." : "용진솔루션이 매입처에서 구매하고 아직 지급하지 않은 금액입니다."} 한 전표에 {t.pay}을 여러 번 나눠 등록할 수 있습니다.
       </PageHead>
       <SummaryTable kind={kind} rows={summary} filter={filter} />

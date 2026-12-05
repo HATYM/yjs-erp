@@ -97,14 +97,15 @@ export async function listDocuments(db: Db, kind: DocKind, f: BookFilter, today:
   const page = Math.min(f.page, pages);
   const rows = await db.$queryRaw<{
     id: string; docNo: string; docDate: string; dueDate: string; partner: string; item: string;
-    total: bigint; paid: bigint; balance: bigint; payCount: number; status: DocStatus;
+    supply: bigint; vat: bigint; total: bigint; paid: bigint; balance: bigint; payCount: number; status: DocStatus;
   }[]>`
     SELECT b.id::text, b."docNo", b."docDate"::text AS "docDate", b."dueDate"::text AS "dueDate", p.name AS partner,
            (SELECT (array_agg(x."itemName" ORDER BY x.seq))[1] || CASE WHEN count(*) > 1 THEN ' 외 ' || (count(*) - 1) || '건' ELSE '' END
               FROM "DocumentLine" x WHERE x."documentId" = b.id) AS item,
+           d."supplyAmount" AS supply, d."vatAmount" AS vat,
            b."totalAmount" AS total, b.paid, b.balance, b."payCount",
            document_status(b."totalAmount", b.paid, b."dueDate", ${today}::date) AS status
-    FROM document_balance b JOIN "Partner" p ON p.id = b."partnerId"
+    FROM document_balance b JOIN "Partner" p ON p.id = b."partnerId" JOIN "Document" d ON d.id = b.id
     WHERE ${where}
     ORDER BY ${Prisma.raw(SORT_SQL[f.sort])} ${dir}, b."docNo" ${dir}, b.id
     LIMIT ${pageSize} OFFSET ${(page - 1) * pageSize}`;

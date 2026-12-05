@@ -3,10 +3,10 @@ import { afterAll, beforeEach, describe, expect, it, test } from "vitest";
 import { seedAll } from "../../prisma/seed-data";
 import { createUser } from "@/lib/auth/create-user";
 import { parseBookFilter } from "@/modules/ledger/lib";
-import { documentSheet, statementSheet } from "@/modules/ledger/io/reports";
+import { combinedSheet, documentSheet, statementSheet } from "@/modules/ledger/io/reports";
 import { getPartnerSummary, listDocuments } from "@/modules/ledger/server/queries";
 import { cancelPayment, registerPayment } from "@/modules/ledger/server/services";
-import { getStatement } from "@/modules/ledger/server/statement";
+import { getCombinedStatement, getStatement } from "@/modules/ledger/server/statement";
 import { createPartnerSchema, updatePartnerSchema } from "@/modules/partners/schema";
 import { listPartners } from "@/modules/partners/server/queries";
 import { createPartner, updatePartner } from "@/modules/partners/server/services";
@@ -83,11 +83,14 @@ describe("거래처 원장", () => {
   it("엑셀 합계가 화면 값과 같다", async () => {
     const list = await listDocuments(app, "SALES", parseBookFilter({}, () => false), today, 20_000);
     const a = documentSheet("SALES", list.rows, today, "");
-    expect(a.footer?.slice(4, 7)).toEqual([151_360_000n, 54_240_000n, 97_120_000n]);
+    expect(a.footer?.slice(4, 9)).toEqual([137_600_000n, 13_760_000n, 151_360_000n, 54_240_000n, 97_120_000n]);
     const st = await getStatement(app, s.partners.pB1!, "SALES");
     const b = statementSheet("SALES", { name: "한빛", bizNo: "" }, st, "전체", today);
-    expect(b.footer?.slice(2)).toEqual([64_240_000n, 39_240_000n, 25_000_000n]);
-    for (const x of [a, b]) for (const r of [...x.rows, x.footer!]) expect(r).toHaveLength(x.columns.length);
+    expect(b.footer?.slice(4)).toEqual([64_240_000n, 39_240_000n, 25_000_000n]);
+    expect((b.footer![2] as bigint) + (b.footer![3] as bigint)).toBe(64_240_000n);
+    const c = combinedSheet({ name: "한빛", bizNo: "" }, await getCombinedStatement(app, s.partners.pB1!), "전체", today);
+    expect(c.footer?.slice(7)).toEqual([25_000_000n, 0n]);
+    for (const x of [a, b, c]) for (const r of [...x.rows, x.footer!]) expect(r).toHaveLength(x.columns.length);
   });
 });
 

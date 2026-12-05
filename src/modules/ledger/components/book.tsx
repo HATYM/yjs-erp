@@ -92,9 +92,9 @@ export function DocumentTable({ kind, list, filter, partnerName, selected, canEx
       </div>
       <div className="overflow-x-auto">
         <table className="w-full text-[13px]" data-testid="documents">
-          <thead><tr>{head("일자", "date")}{head("전표번호", "no")}{head(t.party, "partner")}{head("품목")}{head("합계(VAT 포함)", "total", true)}{head(`${t.pay}액`, undefined, true)}{head("잔액", "balance", true)}{head(`${t.pay}률`)}{head("상태")}{head("만기", "due")}</tr></thead>
+          <thead><tr>{head("일자", "date")}{head("전표번호", "no")}{head(t.party, "partner")}{head("품목")}{head("공급가", undefined, true)}{head("부가세", undefined, true)}{head("합계(VAT 포함)", "total", true)}{head(`${t.pay}액`, undefined, true)}{head("잔액", "balance", true)}{head(`${t.pay}률`)}{head("상태")}{head("만기", "due")}</tr></thead>
           <tbody>
-            {list.rows.length === 0 && <tr><td colSpan={10} className="p-7 text-center text-muted">조건에 맞는 전표가 없습니다.</td></tr>}
+            {list.rows.length === 0 && <tr><td colSpan={12} className="p-7 text-center text-muted">조건에 맞는 전표가 없습니다.</td></tr>}
             {list.rows.map((d) => {
               const pc = paidPercent(d.total, d.paid);
               return (
@@ -102,7 +102,9 @@ export function DocumentTable({ kind, list, filter, partnerName, selected, canEx
                   <td className={cn(td, "num")}>{d.docDate}</td>
                   <td className={cn(td, "num")}><Link scroll={false} className="after:absolute after:inset-0" href={bookHref(kind, f, { page: f.page, doc: d.id })}>{d.docNo}</Link></td>
                   <td className={cn(td, "whitespace-nowrap")}>{d.partner}</td><td className={cn(td, "min-w-[160px]")}>{d.item}</td>
-                  <td className={cn(td, "text-right")}><Money value={d.total} /></td>
+                  <td className={cn(td, "text-right")}><Money value={d.supply} /></td>
+                  <td className={cn(td, "text-right")}><Money value={d.vat} /></td>
+                  <td className={cn(td, "text-right font-medium")}><Money value={d.total} /></td>
                   <td className={cn(td, "text-right")}><Money value={d.paid} /><div className="text-[11px] text-muted">{d.payCount}회</div></td>
                   <td className={cn(td, "text-right font-bold")}><Money value={d.balance} /></td>
                   <td className={cn(td, "whitespace-nowrap")}>

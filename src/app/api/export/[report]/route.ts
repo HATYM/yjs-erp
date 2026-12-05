@@ -6,9 +6,9 @@ import { getDb } from "@/lib/db";
 import { can } from "@/lib/permissions";
 import { recordAudit } from "@/modules/audit";
 import { FILTERS, one, parseBookFilter, TERMS, uuidOrEmpty, type DocKind } from "@/modules/ledger/lib";
-import { documentSheet, statementSheet } from "@/modules/ledger/io/reports";
+import { combinedSheet, documentSheet, statementSheet } from "@/modules/ledger/io/reports";
 import { listDocuments } from "@/modules/ledger/server/queries";
-import { getStatement } from "@/modules/ledger/server/statement";
+import { getCombinedStatement, getStatement } from "@/modules/ledger/server/statement";
 import { formatBizNo, getPartner } from "@/modules/partners";
 
 const MAX_ROWS = 20_000;
@@ -34,14 +34,23 @@ export async function GET(request: Request, { params }: RouteContext<"/api/expor
     spec = documentSheet(kind, list.rows, today, conditions);
     name = `${TERMS[kind].title}_${today}`;
   } else if (report === "ledger") {
-    const kind: DocKind = one(query.kind) === "PURCHASE" ? "PURCHASE" : "SALES";
+    const wanted = one(query.kind);
+    const kind: DocKind = wanted === "PURCHASE" ? "PURCHASE" : "SALES";
     const partner = await getPartner(db, uuidOrEmpty(query.partner) || randomUUID());
     if (!partner) return fail(404, "거래처를 찾을 수 없습니다. 목록에서 다시 선택하세요.");
     const [from, to] = [query.from, query.to].map((v) => (v && isDateString(v) ? v : ""));
-    const s = await getStatement(db, partner.id, kind, from, to);
-    if (s.rows.length > MAX_ROWS) return fail(413, "내역이 너무 많습니다. 기간을 나눠 내려받으세요.");
-    spec = statementSheet(kind, { name: partner.name, bizNo: formatBizNo(partner.bizNo) }, s, from || to ? `${from || "처음"} ~ ${to || "오늘"}` : "전체", today);
-    name = `${TERMS[kind].title}원장_${partner.name}_${today}`;
+    const period = from || to ? `${from || "처음"} ~ ${to || "오늘"}` : "전체";
+    if (wanted === "ALL") {
+      const c = await getCombinedStatement(db, partner.id, from, to);
+      if (c.rows.length > MAX_ROWS) return fail(413, "내역이 너무 많습니다. 기간을 나눠 내려받으세요.");
+      spec = combinedSheet({ name: partner.name, bizNo: formatBizNo(partner.bizNo) }, c, period, today);
+      name = `거래처원장_${partner.name}_${today}`;
+    } else {
+      const s = await getStatement(db, partner.id, kind, from, to);
+      if (s.rows.length > MAX_ROWS) return fail(413, "내역이 너무 많습니다. 기간을 나눠 내려받으세요.");
+      spec = statementSheet(kind, { name: partner.name, bizNo: formatBizNo(partner.bizNo) }, s, period, today);
+      name = `${TERMS[kind].title}원장_${partner.name}_${today}`;
+    }
   } else return fail(404, "없는 보고서입니다.");
 
   const body = await toXlsx(spec);

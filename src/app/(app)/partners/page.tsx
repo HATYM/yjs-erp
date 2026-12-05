@@ -34,7 +34,7 @@ export default async function Page({ searchParams }: PageProps<"/partners">) {
   const [rows, editing] = await Promise.all([listPartners(db, f), editId ? getPartner(db, editId) : null]);
   return (
     <>
-      <PageHead crumb="거래처 원장" title="거래처 원장" action={canWrite && <Button asChild variant="primary"><Link scroll={false} href={href({ form: "new" })}>+ 거래처 등록</Link></Button>}>
+      <PageHead sticky crumb="거래처 원장" title="거래처 원장" action={canWrite && <Button asChild variant="primary"><Link scroll={false} href={href({ form: "new" })}>+ 거래처 등록</Link></Button>}>
         거래처를 누르면 일자순 증감과 누적 잔액을 볼 수 있습니다.
       </PageHead>
       <Panel title="거래처 목록" action={<span className="text-xs text-muted">{rows.length}곳</span>}>

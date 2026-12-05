@@ -31,14 +31,14 @@ test("엑셀: 경리는 내려받고 내용이 화면과 같다. 영업·조회�
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(new Uint8Array(readFileSync(await file.path())).buffer);
   const sheet = book.worksheets[0]!;
-  expect(sheet.lastRow!.getCell(7).value).toBe(Number(total.replaceAll(",", "")));
+  expect(sheet.lastRow!.getCell(9).value).toBe(Number(total.replaceAll(",", "")));
   await page.goto("/partners");
   await page.getByTestId("partners").getByRole("link", { name: "한빛정보통신(주)", exact: true }).click();
   const closing = await page.getByTestId("closing").innerText();
   const [f2] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "엑셀 다운로드" }).click()]);
   const b2 = new ExcelJS.Workbook();
   await b2.xlsx.load(new Uint8Array(readFileSync(await f2.path())).buffer);
-  expect(b2.worksheets[0]!.lastRow!.getCell(5).value).toBe(Number(closing.replaceAll(",", "")));
+  expect(b2.worksheets[0]!.lastRow!.getCell(7).value).toBe(Number(closing.replaceAll(",", "")));
   const ledgerUrl = new URL(f2.url()).pathname + new URL(f2.url()).search;
   for (const role of ["sales", "viewer"]) {
     const p = await login(browser, role);

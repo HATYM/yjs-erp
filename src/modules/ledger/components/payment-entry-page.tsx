@@ -52,8 +52,8 @@ export async function PaymentEntryPage({ kind, params }: { kind: DocKind; params
           </select>
           <Button type="submit" size="sm">불러오기</Button>
         </Form>
-        {partners.length === 0 && <p className="px-[18px] pb-4 text-muted">잔액이 남은 {t.party}가 없습니다. {t.title} 화면에서 {t.doc} 전표를 먼저 등록하세요.</p>}
-        {partnerId && !partner && partners.length > 0 && <p className="px-[18px] pb-4 text-muted">이 {t.party}는 잔액이 남은 전표가 없습니다. 다른 {t.party}를 고르세요.</p>}
+        {partners.length === 0 && !partnerId && <p className="px-[18px] pb-4 text-muted">잔액이 남은 {t.party}가 없습니다. {t.title} 화면에서 {t.doc} 전표를 먼저 등록하세요.</p>}
+        {partnerId && !partner && <p className="px-[18px] pb-4 text-muted">이 {t.party}는 잔액이 남은 전표가 없습니다. 다른 {t.party}를 고르세요.</p>}
       </Panel>
 
       {partner && docs.length > 0 && (

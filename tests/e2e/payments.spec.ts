@@ -53,6 +53,43 @@ test("수금 등록: 오래된 전표부터 자동 배분, 직접 수정, 원장
   await expect(page.getByTestId("partners").getByRole("row", { name: new RegExp(partner) })).toContainText(`${kst(-5)}${kst()}`);
 });
 
+test("거래처 원장: 공급가·부가세 표시, 미수·미지급 한번에 보기, 상단 고정", async ({ browser }) => {
+  const page = await login(browser, "accounting");
+  const partner = "가람대학교 정보전산원";
+  await page.goto("/ar");
+  await expect(page.getByTestId("documents").locator("thead")).toContainText("공급가부가세합계(VAT 포함)");
+  await expect(page.getByTestId("documents").getByRole("row", { name: /S-\d{4}-\d{3}.*가람대학교/ }).first()).toContainText("500,00050,000550,000");
+
+  await page.goto("/partners");
+  await page.getByTestId("partners").getByRole("link", { name: partner, exact: true }).click();
+  await expect(page.getByTestId("statement").locator("thead")).toContainText("공급가부가세매출 합계(VAT 포함)");
+  await expect(page.getByTestId("statement").locator("tfoot")).toContainText("1,500,000150,0001,650,0001,200,000450,000");
+
+  await page.screenshot({ path: "test-results/ledger-sales.png" });
+  await page.getByRole("link", { name: "미수·미지급 한번에 보기" }).click();
+  const combined = page.getByTestId("combined");
+  await expect(combined.locator("tbody tr")).toHaveCount(4);
+  await expect(combined.locator("tbody tr").first()).toContainText("매출");
+  await expect(combined).toContainText("수금");
+  await expect(page.getByTestId("ar-closing")).toHaveText("450,000");
+  await expect(page.getByTestId("ap-closing")).toHaveText("0");
+  await expect(page.getByTestId("net")).toHaveText("450,000");
+  const [file] = await Promise.all([page.waitForEvent("download"), page.getByRole("link", { name: "엑셀 다운로드" }).click()]);
+  await page.screenshot({ path: "test-results/ledger-combined.png" });
+  expect(file.suggestedFilename()).toMatch(/^거래처원장_가람대학교 정보전산원_\d{4}-\d{2}-\d{2}\.xlsx$/);
+
+  // 상단 고정: 내려도 거래처 이름과 원장 구분 버튼이 보인다
+  for (const path of ["", "/ar", "/ap", "/partners"]) {
+    if (path) await page.goto(path);
+    await page.setViewportSize({ width: 1280, height: 420 });
+    await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+    expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+    await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
+  }
+  await expect(page.getByRole("link", { name: "+ 거래처 등록" })).toBeInViewport();
+  await page.setViewportSize({ width: 1280, height: 900 });
+});
+
 test("지급 등록: 잔액 합계를 넘으면 막고, 영업·조회는 메뉴와 화면 모두 막힘", async ({ browser }) => {
   const page = await login(browser, "accounting");
   await createDoc(page, "매입", "코어네트웍스(주)", "100,000", kst(-3));

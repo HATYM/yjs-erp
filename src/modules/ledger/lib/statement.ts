@@ -44,3 +44,26 @@ export function paymentRounds<T extends { amount: bigint; canceled: boolean }>(t
     return { ...p, round: p.canceled ? null : round, balance };
   });
 }
+
+type Statement<T extends LedgerEntry> = ReturnType<typeof buildStatement<T>>;
+
+/**
+ * 미수채권 원장과 미지급금 원장을 한 표로 합친다. 일자순, 같은 날은 전표가 결제보다 먼저, 그다음 매출 쪽이 먼저.
+ * 각 줄에는 그 시점의 미수채권 잔액과 미지급금 잔액을 함께 둔다.
+ */
+export function mergeStatements<T extends LedgerEntry>(ar: Statement<T>, ap: Statement<T>) {
+  const tagged = [
+    ...ar.rows.map((r) => ({ ...r, kind: "SALES" as const })),
+    ...ap.rows.map((r) => ({ ...r, kind: "PURCHASE" as const })),
+  ].sort((a, b) =>
+    compare(a.date, b.date) ||
+    Number(a.type === "PAYMENT") - Number(b.type === "PAYMENT") ||
+    Number(a.kind === "PURCHASE") - Number(b.kind === "PURCHASE") ||
+    compare(a.order, b.order));
+  let arBalance = ar.opening, apBalance = ap.opening;
+  const rows = tagged.map((r) => {
+    if (r.kind === "SALES") arBalance = r.balance; else apBalance = r.balance;
+    return { ...r, arBalance, apBalance };
+  });
+  return { ar, ap, rows };
+}
