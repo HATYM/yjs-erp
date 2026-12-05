@@ -90,6 +90,66 @@ test("거래처 원장: 공급가·부가세 표시, 미수·미지급 한번에
   await page.setViewportSize({ width: 1280, height: 900 });
 });
 
+test("세금계산서 승인번호 입력·검색, 목록에서 바로 수정, 수금 수정", async ({ browser }) => {
+  const page = await login(browser, "accounting");
+  await page.goto("/ar");
+  await page.getByRole("link", { name: "+ 매출 등록" }).click();
+  await panel(page).getByLabel("매출처").selectOption({ label: "미래데이터센터(주)" });
+  await panel(page).getByLabel("품목명").fill("승인번호 시험");
+  await panel(page).getByLabel("단가").fill("200,000");
+  await panel(page).getByLabel("전자세금계산서 승인번호 (선택)").fill("1234");
+  await panel(page).getByRole("button", { name: /^매출 등록/ }).click();
+  await expect(panel(page).getByText("승인번호는 숫자 24자리입니다")).toBeVisible();
+  await panel(page).getByLabel("전자세금계산서 승인번호 (선택)").fill("202612054100000099990001");
+  await panel(page).getByLabel("전자세금계산서 승인번호 (선택)").blur();
+  await expect(panel(page).getByLabel("전자세금계산서 승인번호 (선택)")).toHaveValue("20261205-41000000-99990001");
+  await panel(page).getByRole("button", { name: /^매출 등록/ }).click();
+  await expect(panel(page).getByTestId("tax-invoice-no")).toHaveText("20261205-41000000-99990001");
+  const docNo = /S-\d{4}-\d{3}/.exec(await panel(page).innerText())![0];
+  await panel(page).getByLabel("닫기").click();
+  await expect(panel(page)).toHaveCount(0);
+
+  // 같은 번호는 다른 매출 전표에 쓸 수 없다
+  await page.getByRole("link", { name: "+ 매출 등록" }).click();
+  await panel(page).getByLabel("매출처").selectOption({ label: "미래데이터센터(주)" });
+  await panel(page).getByLabel("품목명").fill("중복 시험");
+  await panel(page).getByLabel("단가").fill("1,000");
+  await panel(page).getByLabel("전자세금계산서 승인번호 (선택)").fill("20261205-41000000-99990001");
+  await panel(page).getByRole("button", { name: /^매출 등록/ }).click();
+  await expect(panel(page).getByText(`이 승인번호는 이미 ${docNo} 전표에 등록되어 있습니다`)).toBeVisible();
+  await panel(page).getByLabel("닫기").click();
+  await expect(panel(page)).toHaveCount(0);
+
+  // 승인번호로 검색하고, 목록의 수정 버튼으로 바로 수정 화면을 연다
+  await page.getByLabel("검색").fill("99990001");
+  await page.getByRole("button", { name: "조회" }).click();
+  await expect(page).toHaveURL(/q=99990001/);
+  const docs = page.getByTestId("documents");
+  await expect(docs.locator("tbody tr")).toHaveCount(1);
+  await expect(docs).toContainText("20261205-41000000-99990001");
+  await docs.getByRole("link", { name: `${docNo} 수정` }).click();
+  await expect(panel(page).getByRole("button", { name: "매출 수정 저장" })).toBeVisible();
+  await panel(page).getByLabel("메모").fill("목록에서 수정");
+  await panel(page).getByRole("button", { name: "매출 수정 저장" }).click();
+  await expect(panel(page).getByText("목록에서 수정")).toBeVisible();
+
+  // 수금 등록 후 수정: 금액을 바꾸면 기존 건은 취소로 남고 새 건이 생긴다
+  await panel(page).getByLabel("수금액 (원)").fill("100,000");
+  await panel(page).getByRole("button", { name: "수금 등록" }).click();
+  await expect(panel(page).getByTestId("totals")).toContainText("120,000");
+  await panel(page).getByRole("button", { name: "수금 수정" }).click();
+  const form = panel(page).getByRole("form", { name: "수금 수정" });
+  await form.getByLabel("수금액 (원)").fill("150,000");
+  await form.getByRole("button", { name: "수정 저장" }).click();
+  await expect(form.getByText("수정 사유를 입력하세요.")).toBeVisible();
+  await form.getByLabel(/수정 사유/).fill("입금액 오기");
+  await form.getByRole("button", { name: "수정 저장" }).click();
+  await expect(panel(page).getByTestId("totals")).toContainText("수금액 (1회)150,000");
+  await expect(panel(page).getByTestId("totals")).toContainText("70,000");
+  await expect(panel(page).getByTestId("payments")).toContainText("취소 사유: 수정: 입금액 오기");
+  await page.screenshot({ path: "test-results/payment-edit.png" });
+});
+
 test("지급 등록: 잔액 합계를 넘으면 막고, 영업·조회는 메뉴와 화면 모두 막힘", async ({ browser }) => {
   const page = await login(browser, "accounting");
   await createDoc(page, "매입", "코어네트웍스(주)", "100,000", kst(-3));

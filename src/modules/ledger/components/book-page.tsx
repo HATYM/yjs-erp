@@ -44,7 +44,7 @@ export async function BookPage({ kind, user, params }: { kind: DocKind; user: Cu
         {kind === "SALES" ? "용진솔루션이 매출처에 판매하고 아직 받지 못한 금액입니다." : "용진솔루션이 매입처에서 구매하고 아직 지급하지 않은 금액입니다."} 한 전표에 {t.pay}을 여러 번 나눠 등록할 수 있습니다.
       </PageHead>
       <SummaryTable kind={kind} rows={summary} filter={filter} />
-      <DocumentTable kind={kind} list={list} filter={filter} selected={docId} canExport={can(user.role, "export.read")} partnerName={summary.find((s) => s.id === filter.partner)?.name} />
+      <DocumentTable kind={kind} list={list} filter={filter} selected={docId} canExport={can(user.role, "export.read")} canUpdate={canUpdate} partnerName={summary.find((s) => s.id === filter.partner)?.name} />
 
       {creating && (
         <DetailPanel key="new" crumb={t.title} title={`${t.doc} 등록`} closeHref={closeHref} keepOpen>
@@ -55,7 +55,7 @@ export async function BookPage({ kind, user, params }: { kind: DocKind; user: Cu
         <DetailPanel key={`edit-${detail.id}`} crumb={`${t.doc} 전표 · ${detail.docNo}`} title={`${t.doc} 수정`} closeHref={docHref} keepOpen>
           <DocumentForm kind={kind} partners={partners} today={today} rounding={detail.vatRounding} basePath={closeHref} doc={{
             id: detail.id, version: detail.version, partnerId: detail.partnerId, docDate: detail.docDate, dueDate: detail.dueDate,
-            taxType: detail.taxType, memo: detail.memo, vat: detail.vat.toString(), partnerLocked: detail.payments.length > 0, paid: detail.paid.toString(),
+            taxType: detail.taxType, memo: detail.memo, taxInvoiceNo: detail.taxInvoiceNo, vat: detail.vat.toString(), partnerLocked: detail.payments.length > 0, paid: detail.paid.toString(),
             lines: detail.lines.map((l) => ({ itemName: l.itemName, spec: l.spec, quantity: String(l.quantity), unitPrice: l.unitPrice.toString() })),
           }} />
         </DetailPanel>

@@ -83,7 +83,7 @@ describe("거래처 원장", () => {
   it("엑셀 합계가 화면 값과 같다", async () => {
     const list = await listDocuments(app, "SALES", parseBookFilter({}, () => false), today, 20_000);
     const a = documentSheet("SALES", list.rows, today, "");
-    expect(a.footer?.slice(4, 9)).toEqual([137_600_000n, 13_760_000n, 151_360_000n, 54_240_000n, 97_120_000n]);
+    expect(a.footer?.slice(5, 10)).toEqual([137_600_000n, 13_760_000n, 151_360_000n, 54_240_000n, 97_120_000n]);
     const st = await getStatement(app, s.partners.pB1!, "SALES");
     const b = statementSheet("SALES", { name: "한빛", bizNo: "" }, st, "전체", today);
     expect(b.footer?.slice(4)).toEqual([64_240_000n, 39_240_000n, 25_000_000n]);

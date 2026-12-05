@@ -86,7 +86,9 @@ export async function listDocuments(db: Db, kind: DocKind, f: BookFilter, today:
     ...(f.to ? [Prisma.sql`b."docDate" <= ${f.to}::date`] : []),
     ...(f.status === "unpaid" ? [Prisma.sql`b.balance > 0`]
       : f.status === "all" ? [] : [Prisma.sql`document_status(b."totalAmount", b.paid, b."dueDate", ${today}::date) = ${f.status}`]),
-    ...(f.q ? [Prisma.sql`(b."docNo" ILIKE ${like} OR p.name ILIKE ${like} OR EXISTS (
+    ...(f.q ? [Prisma.sql`(b."docNo" ILIKE ${like} OR p.name ILIKE ${like}
+      OR (${/^[\d\s-]{4,}$/.test(f.q)} AND EXISTS (SELECT 1 FROM "Document" t WHERE t.id = b.id AND t."taxInvoiceNo" LIKE ${`%${f.q.replace(/[\s-]/g, "")}%`}))
+      OR EXISTS (
       SELECT 1 FROM "DocumentLine" x WHERE x."documentId" = b.id AND (x."itemName" ILIKE ${like} OR x.spec ILIKE ${like})))`] : []),
   ], " AND ");
   const dir = Prisma.raw(f.dir === "asc" ? "ASC" : "DESC");
@@ -96,13 +98,13 @@ export async function listDocuments(db: Db, kind: DocKind, f: BookFilter, today:
   const pages = Math.max(1, Math.ceil(count / pageSize));
   const page = Math.min(f.page, pages);
   const rows = await db.$queryRaw<{
-    id: string; docNo: string; docDate: string; dueDate: string; partner: string; item: string;
+    id: string; docNo: string; docDate: string; dueDate: string; partner: string; item: string; taxInvoiceNo: string;
     supply: bigint; vat: bigint; total: bigint; paid: bigint; balance: bigint; payCount: number; status: DocStatus;
   }[]>`
     SELECT b.id::text, b."docNo", b."docDate"::text AS "docDate", b."dueDate"::text AS "dueDate", p.name AS partner,
            (SELECT (array_agg(x."itemName" ORDER BY x.seq))[1] || CASE WHEN count(*) > 1 THEN ' 외 ' || (count(*) - 1) || '건' ELSE '' END
               FROM "DocumentLine" x WHERE x."documentId" = b.id) AS item,
-           d."supplyAmount" AS supply, d."vatAmount" AS vat,
+           d."taxInvoiceNo", d."supplyAmount" AS supply, d."vatAmount" AS vat,
            b."totalAmount" AS total, b.paid, b.balance, b."payCount",
            document_status(b."totalAmount", b.paid, b."dueDate", ${today}::date) AS status
     FROM document_balance b JOIN "Partner" p ON p.id = b."partnerId" JOIN "Document" d ON d.id = b.id
@@ -118,14 +120,18 @@ export async function getDocumentDetail(db: Db, kind: DocKind, id: string, today
     where: { id, kind, deletedAt: null },
     include: {
       partner: true, creator: { select: { name: true } }, lines: { orderBy: { seq: "asc" } },
-      allocations: { include: { payment: { include: { creator: { select: { name: true } }, canceler: { select: { name: true } } } } } },
+      allocations: { include: { payment: { include: {
+        creator: { select: { name: true } }, canceler: { select: { name: true } },
+        allocations: { include: { document: { select: { docNo: true, docDate: true } } } },
+      } } } },
     },
   });
   if (!doc) return null;
   const payments = doc.allocations
     .map(({ amount, payment: p }) => ({
       id: p.id, date: fromDbDate(p.payDate), amount, method: p.method, memo: p.memo, canceled: p.canceledAt !== null,
-      cancelReason: p.cancelReason, by: p.creator.name, canceledBy: p.canceler?.name ?? null, order: p.createdAt.toISOString() + p.id,
+      cancelReason: p.cancelReason, by: p.creator.name, total: p.amount,
+      parts: p.allocations.map((a) => ({ documentId: a.documentId, docNo: a.document.docNo, docDate: fromDbDate(a.document.docDate), amount: a.amount.toString() })).sort((x, y) => (x.docNo < y.docNo ? -1 : 1)), canceledBy: p.canceler?.name ?? null, order: p.createdAt.toISOString() + p.id,
     }))
     .sort((a, b) => (a.date + a.order < b.date + b.order ? -1 : 1));
   const paid = paidAmount(payments);
@@ -134,7 +140,7 @@ export async function getDocumentDetail(db: Db, kind: DocKind, id: string, today
     id: doc.id, kind, docNo: doc.docNo, version: doc.version, partnerId: doc.partnerId, partner: doc.partner.name,
     docDate: fromDbDate(doc.docDate), dueDate, taxType: doc.taxType, vatRounding: doc.vatRounding,
     supply: doc.supplyAmount, vat: doc.vatAmount, total: doc.totalAmount, paid, balance: doc.totalAmount - paid,
-    memo: doc.memo, createdBy: doc.creator.name, lines: doc.lines,
+    memo: doc.memo, taxInvoiceNo: doc.taxInvoiceNo, createdBy: doc.creator.name, lines: doc.lines,
     payments: paymentRounds(doc.totalAmount, payments), payCount: payments.filter((p) => !p.canceled).length,
     status: documentStatus(doc.totalAmount, paid, dueDate, today),
   };
@@ -175,12 +181,13 @@ export async function listRecentPayments(db: Db, kind: DocKind, partnerId = "", 
   const rows = await db.payment.findMany({
     where: { kind: kind === "SALES" ? "RECEIPT" : "DISBURSEMENT", ...(partnerId && { partnerId }) },
     orderBy: [{ payDate: "desc" }, { createdAt: "desc" }], take: limit,
-    include: { partner: { select: { name: true } }, creator: { select: { name: true } }, allocations: { include: { document: { select: { docNo: true } } } } },
+    include: { partner: { select: { name: true } }, creator: { select: { name: true } }, allocations: { include: { document: { select: { docNo: true, docDate: true } } } } },
   });
   return rows.map((p) => ({
     id: p.id, payDate: fromDbDate(p.payDate), partner: p.partner.name, amount: p.amount, method: p.method, memo: p.memo,
     by: p.creator.name, canceled: p.canceledAt !== null,
     docs: p.allocations.map((a) => ({ docNo: a.document.docNo, amount: a.amount })).sort((a, b) => (a.docNo < b.docNo ? -1 : 1)),
+    parts: p.allocations.map((a) => ({ documentId: a.documentId, docNo: a.document.docNo, docDate: fromDbDate(a.document.docDate), amount: a.amount.toString() })).sort((x, y) => (x.docNo < y.docNo ? -1 : 1)),
   }));
 }
 export type RecentPayments = Awaited<ReturnType<typeof listRecentPayments>>;

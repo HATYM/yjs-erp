@@ -6,12 +6,12 @@ import { Field } from "@/components/ui/field";
 import { addDays, isDateString } from "@/lib/clock";
 import { formatWon, parseWon } from "@/lib/money";
 import { useAction } from "@/lib/use-action";
-import { calcVat, TAX_LABEL, TERMS, VAT_ADJUST_LIMIT, type DocKind, type TaxType, type VatRounding } from "../lib";
+import { calcVat, formatTaxInvoiceNo, normalizeTaxInvoiceNo, TAX_LABEL, TERMS, VAT_ADJUST_LIMIT, type DocKind, type TaxType, type VatRounding } from "../lib";
 import { createDocumentAction, updateDocumentAction } from "../server/actions";
 
 type Line = { itemName: string; spec: string; quantity: string; unitPrice: string };
 type Partner = { id: string; name: string; termDays: number };
-export type EditDoc = { id: string; version: number; partnerId: string; docDate: string; dueDate: string; taxType: TaxType; memo: string; vat: string; paid: string; partnerLocked: boolean; lines: Line[] };
+export type EditDoc = { id: string; version: number; partnerId: string; docDate: string; dueDate: string; taxType: TaxType; memo: string; taxInvoiceNo: string; vat: string; paid: string; partnerLocked: boolean; lines: Line[] };
 
 const EMPTY: Line = { itemName: "", spec: "", quantity: "1", unitPrice: "" };
 const comma = (text: string) => { const v = parseWon(text); return v === null ? text : formatWon(v); };
@@ -34,6 +34,7 @@ export function DocumentForm({ kind, partners, today, rounding, basePath, defaul
   const [dueTouched, setDueTouched] = useState(!!doc);
   const [taxType, setTax] = useState<TaxType>(doc?.taxType ?? "TAXABLE");
   const [memo, setMemo] = useState(doc?.memo ?? "");
+  const [taxInvoiceNo, setTaxInvoiceNo] = useState(doc?.taxInvoiceNo ? formatTaxInvoiceNo(doc.taxInvoiceNo) : "");
   const [lines, setLines] = useState<(Line & { id: number })[]>(() => (doc?.lines ?? [EMPTY]).map((l, id) => ({ ...l, unitPrice: comma(l.unitPrice), id })));
   const [nextId, setNextId] = useState(lines.length);
 
@@ -56,7 +57,7 @@ export function DocumentForm({ kind, partners, today, rounding, basePath, defaul
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const body = {
-      partnerId, docDate, dueDate, taxType, memo,
+      partnerId, docDate, dueDate, taxType, memo, taxInvoiceNo,
       ...(vatEditable && vatText.trim() ? { vatOverride: vatText } : {}),
       lines: lines.map(({ itemName, spec, quantity, unitPrice }) => ({ itemName, spec, quantity: Number(quantity || "0"), unitPrice })),
     };
@@ -84,6 +85,9 @@ export function DocumentForm({ kind, partners, today, rounding, basePath, defaul
           </select>
         </label>
         <Field label="메모" value={memo} maxLength={500} onChange={(e) => setMemo(e.target.value)} />
+        <Field className="col-span-full" label="전자세금계산서 승인번호 (선택)" inputMode="numeric" maxLength={40} placeholder="예: 20261205-41000000-12345678"
+          value={taxInvoiceNo} error={fields.taxInvoiceNo} onChange={(e) => setTaxInvoiceNo(e.target.value)}
+          onBlur={(e) => setTaxInvoiceNo(formatTaxInvoiceNo(normalizeTaxInvoiceNo(e.target.value)))} />
       </div>
 
       <div className="flex flex-col gap-2.5">
@@ -111,7 +115,7 @@ export function DocumentForm({ kind, partners, today, rounding, basePath, defaul
         <dt className="font-bold">합계</dt><dd className="num text-right font-bold">{formatWon(total)}</dd>
       </dl>
       {doc && total < BigInt(doc.paid) && <p className="text-[12.5px] text-danger">합계는 이미 등록된 {t.pay}액 {formatWon(BigInt(doc.paid))}원보다 작을 수 없습니다.</p>}
-      <p role="alert" className="min-h-[1.2em] text-[12.5px] text-danger">{fields.lines ?? error?.message}</p>
+      <p role="alert" className="min-h-[1.2em] text-[12.5px] text-danger">{fields.lines ?? (error && Object.keys(fields).length === 0 ? error.message : "")}</p>
       <Button type="submit" variant={t.tone} className="self-start" disabled={busy}>{busy ? "저장 중…" : doc ? `${t.doc} 수정 저장` : `${t.doc} 등록 → ${t.title}에 반영`}</Button>
     </form>
   );

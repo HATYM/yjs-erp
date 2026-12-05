@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { METHOD_LABEL, TERMS, uuidOrEmpty, type DocKind } from "../lib";
 import { listOpenDocuments, listPartnersWithBalance, listRecentPayments } from "../server/queries";
 import { PartnerPaymentForm } from "./partner-payment-form";
+import { PaymentActions } from "./payment-forms";
 
 type Params = Record<string, string | string[] | undefined>;
 const th = "border-b border-line bg-sunk px-2.5 py-2 text-left text-[11.5px] font-medium whitespace-nowrap text-muted";
@@ -66,9 +67,9 @@ export async function PaymentEntryPage({ kind, params }: { kind: DocKind; params
       <Panel title={partner ? `${partner.name} 최근 ${t.pay} 내역` : `최근 ${t.pay} 내역`} action={<span className="text-xs text-muted">최근 {recent.length}건</span>}>
         <div className="overflow-x-auto">
           <table className="w-full text-[13px]" data-testid="recent-payments">
-            <thead><tr>{[`${t.pay}일`, t.party, `${t.pay}액`, "방법", "전표별 금액", "메모", "등록자"].map((h, i) => <th key={h} className={cn(th, i === 2 && "text-right")}>{h}</th>)}</tr></thead>
+            <thead><tr>{[`${t.pay}일`, t.party, `${t.pay}액`, "방법", "전표별 금액", "메모", "등록자", ""].map((h, i) => <th key={h} className={cn(th, i === 2 && "text-right")}>{h}</th>)}</tr></thead>
             <tbody>
-              {recent.length === 0 && <tr><td colSpan={7} className="p-7 text-center text-muted">{t.pay} 내역이 없습니다.</td></tr>}
+              {recent.length === 0 && <tr><td colSpan={8} className="p-7 text-center text-muted">{t.pay} 내역이 없습니다.</td></tr>}
               {recent.map((r) => (
                 <tr key={r.id} className={cn(r.canceled && "text-muted line-through", r.id === doneId && (kind === "SALES" ? "bg-ar-tint" : "bg-ap-tint"))}>
                   <td className={cn(td, "num whitespace-nowrap")}>{r.payDate}</td>
@@ -78,6 +79,7 @@ export async function PaymentEntryPage({ kind, params }: { kind: DocKind; params
                   <td className={cn(td, "text-[12px]")}>{r.docs.map((d) => <span key={d.docNo} className="mr-2 inline-block whitespace-nowrap"><span className="num">{d.docNo}</span> <Money value={d.amount} /></span>)}</td>
                   <td className={cn(td, "min-w-[120px]")}>{r.memo}</td>
                   <td className={cn(td, "whitespace-nowrap")}>{r.by}</td>
+                  <td className={cn(td, "min-w-[150px] text-right no-underline")}>{!r.canceled && <PaymentActions kind={kind} today={today} payment={{ id: r.id, date: r.payDate, method: r.method, memo: r.memo, parts: r.parts }} />}</td>
                 </tr>
               ))}
             </tbody>

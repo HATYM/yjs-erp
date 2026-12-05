@@ -1,8 +1,8 @@
 "use server";
 import { authorizedAction } from "@/lib/action";
 import { getDb } from "@/lib/db";
-import { cancelPaymentSchema, deleteDocumentSchema, documentSchema, partnerPaymentSchema, paymentMemoSchema, paymentSchema, updateDocumentSchema } from "../schema";
-import { cancelPayment, createDocument, deleteDocument, registerPartnerPayment, registerPayment, updateDocument, updatePaymentMemo } from "./services";
+import { cancelPaymentSchema, deleteDocumentSchema, documentSchema, partnerPaymentSchema, paymentMemoSchema, paymentSchema, replacePaymentSchema, updateDocumentSchema } from "../schema";
+import { cancelPayment, createDocument, deleteDocument, registerPartnerPayment, registerPayment, replacePayment, updateDocument, updatePaymentMemo } from "./services";
 
 const create = authorizedAction((i) => `document.create.${i.kind}` as const, documentSchema, async (i, ctx) => {
   const d = await createDocument(getDb(), i, ctx);
@@ -18,6 +18,7 @@ const payPartner = authorizedAction("payment.write", partnerPaymentSchema, async
   const p = await registerPartnerPayment(getDb(), i, ctx);
   return { id: p.id, amount: p.amount.toString(), count: p.allocations.length };
 });
+const replace = authorizedAction("payment.write", replacePaymentSchema, async (i, ctx) => { const p = await replacePayment(getDb(), i, ctx); return { id: p.id }; });
 const cancel = authorizedAction("payment.write", cancelPaymentSchema, async (i, ctx) => { await cancelPayment(getDb(), i, ctx); return null; });
 const memo = authorizedAction("payment.write", paymentMemoSchema, async (i, ctx) => { await updatePaymentMemo(getDb(), i, ctx); return null; });
 
@@ -26,5 +27,6 @@ export async function updateDocumentAction(raw: unknown) { return update(raw); }
 export async function deleteDocumentAction(raw: unknown) { return remove(raw); }
 export async function registerPaymentAction(raw: unknown) { return pay(raw); }
 export async function registerPartnerPaymentAction(raw: unknown) { return payPartner(raw); }
+export async function replacePaymentAction(raw: unknown) { return replace(raw); }
 export async function cancelPaymentAction(raw: unknown) { return cancel(raw); }
 export async function updatePaymentMemoAction(raw: unknown) { return memo(raw); }

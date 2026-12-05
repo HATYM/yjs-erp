@@ -58,6 +58,13 @@ export const quickAmounts = (total: bigint, balance: bigint) => {
   return { full: balance, half: (balance + 1n) / 2n, thirtyPercent: thirty >= 1n && thirty <= balance ? thirty : null };
 };
 
+/** 전자세금계산서 승인번호: 하이픈·공백을 지운 숫자. 비어 있으면 "" */
+export const normalizeTaxInvoiceNo = (text: string): string => text.replace(/[\s-]/g, "");
+export const isTaxInvoiceNo = (digits: string): boolean => digits === "" || /^\d{24}$/.test(digits);
+/** 화면 표시: 8-8-8 자리로 나눈다 */
+export const formatTaxInvoiceNo = (digits: string): string =>
+  /^\d{24}$/.test(digits) ? `${digits.slice(0, 8)}-${digits.slice(8, 16)}-${digits.slice(16)}` : digits;
+
 export function docNoPrefix(kind: DocKind, docDate: string): string {
   return `${kind === "SALES" ? "S" : "P"}-${docDate.slice(2, 4)}${docDate.slice(5, 7)}-`;
 }

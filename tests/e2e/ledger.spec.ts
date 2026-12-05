@@ -82,7 +82,7 @@ test("9: VIEWER 는 버튼이 없고, 경리의 요청을 그대로 보내도 �
   await expect(viewer.getByRole("link", { name: "+ 매입 등록" })).toHaveCount(0);
   await viewer.goto(req.url());
   await expect(totals(viewer)).toContainText("13,999,999");
-  for (const name of ["지급 등록", "지급 취소", "메모 수정", "전표 삭제"]) await expect(panel(viewer).getByRole("button", { name })).toHaveCount(0);
+  for (const name of ["지급 등록", "지급 취소", "지급 수정", "전표 수정", "전표 삭제"]) await expect(panel(viewer).getByRole("button", { name })).toHaveCount(0);
   await expect(panel(viewer).getByRole("link", { name: "전표 수정" })).toHaveCount(0);
   const res = await viewer.request.post(req.url(), {
     headers: { "next-action": req.headers()["next-action"]!, "content-type": req.headers()["content-type"]!, accept: "text/x-component", origin: "http://localhost:3100" }, data: req.postDataBuffer()!,

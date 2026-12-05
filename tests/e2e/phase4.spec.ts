@@ -31,7 +31,7 @@ test("엑셀: 경리는 내려받고 내용이 화면과 같다. 영업·조회�
   const book = new ExcelJS.Workbook();
   await book.xlsx.load(new Uint8Array(readFileSync(await file.path())).buffer);
   const sheet = book.worksheets[0]!;
-  expect(sheet.lastRow!.getCell(9).value).toBe(Number(total.replaceAll(",", "")));
+  expect(sheet.lastRow!.getCell(10).value).toBe(Number(total.replaceAll(",", "")));
   await page.goto("/partners");
   await page.getByTestId("partners").getByRole("link", { name: "한빛정보통신(주)", exact: true }).click();
   const closing = await page.getByTestId("closing").innerText();

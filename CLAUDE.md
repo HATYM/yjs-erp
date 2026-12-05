@@ -52,6 +52,8 @@ npm run check        # 타입 + 린트
 - `.env` 의 비밀번호를 화면·로그·대화에 출력하지 않는다.
 - 목록 조건과 상세 패널의 열림 상태는 주소(searchParams)에 둔다. 값은 `lib/filter.ts` 로 검증한다.
 - 결제는 삭제하지 않고 취소한다(사유 필수). 전표는 soft delete.
+- 결제 수정은 기존 결제를 `수정: 사유`로 취소하고 새 결제를 만든다(`replacePayment`). 메모만 바뀌면 메모만 고친다. DB 트리거가 결제 행 변경을 막는다.
+- 전자세금계산서 승인번호(`Document.taxInvoiceNo`)는 숫자 24자리로 저장하고 화면에서 8-8-8 로 보인다. 같은 kind 안에서 중복 불가(부분 유일 인덱스).
 - 모듈은 `schema / server / components / lib`로 나누고, 다른 모듈은 `index.ts`를 통해서만 쓴다. 새 모듈은 `src/modules/registry.ts`에 등록한다.
 - 색은 테마 토큰만 쓴다: 미수채권 `--ar`, 미지급금 `--ap`, 연체 `--danger`, 완료 `--ok`.
 - UI 문구는 한국어. 오류에는 원인과 해결 방법을 함께 쓴다. 금액은 `MoneyCell`(오른쪽 정렬, tabular-nums).

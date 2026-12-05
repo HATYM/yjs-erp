@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { isDateString } from "@/lib/clock";
 import { MAX_AMOUNT, parseWon } from "@/lib/money";
+import { isTaxInvoiceNo, normalizeTaxInvoiceNo } from "../lib/calc";
 
 const date = z.string().refine(isDateString, "날짜를 YYYY-MM-DD 형식으로 입력하세요.");
 const won = (min: bigint) => z.string().transform((text, ctx) => {
@@ -20,6 +21,9 @@ const documentFields = z.object({
   /** 매입 세금계산서와 맞출 때만 입력 */
   vatOverride: won(0n).optional(),
   memo: z.string().trim().max(500).default(""),
+  /** 전자세금계산서 승인번호(선택). 하이픈은 지우고 숫자 24자리만 받는다 */
+  taxInvoiceNo: z.string().max(40).default("").transform(normalizeTaxInvoiceNo)
+    .refine(isTaxInvoiceNo, "승인번호는 숫자 24자리입니다(예: 20261205-41000000-12345678). 국세청 홈택스의 승인번호를 확인하세요."),
   lines: z.array(z.object({
     itemName: z.string().trim().min(1, "품목명을 입력하세요.").max(200),
     spec: z.string().trim().max(500).default(""),
@@ -76,4 +80,15 @@ export const partnerPaymentSchema = z.object({
   idempotencyKey: z.uuid(),
   allocations: z.array(z.object({ documentId: z.uuid(), amount: won(0n) })).min(1, "전표를 한 건 이상 선택하세요.").max(500),
 }).refine((p) => new Set(p.allocations.map((a) => a.documentId)).size === p.allocations.length, { path: ["allocations"], message: "같은 전표가 두 번 들어 있습니다. 화면을 새로 고치세요." });
+/** 등록한 수금·지급 고치기: 기존 결제를 취소하고 새 결제로 바꾼다(결제 행은 바꿀 수 없다) */
+export const replacePaymentSchema = z.object({
+  paymentId: z.uuid(),
+  payDate: date,
+  method: z.enum(["TRANSFER", "NOTE", "CARD", "CASH", "OFFSET"]),
+  memo: z.string().trim().max(500).default(""),
+  reason: z.string().trim().min(1, "수정 사유를 입력하세요.").max(300),
+  idempotencyKey: z.uuid(),
+  allocations: z.array(z.object({ documentId: z.uuid(), amount: won(0n) })).min(1).max(500),
+}).refine((p) => new Set(p.allocations.map((a) => a.documentId)).size === p.allocations.length, { path: ["allocations"], message: "같은 전표가 두 번 들어 있습니다. 화면을 새로 고치세요." });
+export type ReplacePaymentInput = z.output<typeof replacePaymentSchema>;
 export type PartnerPaymentInput = z.output<typeof partnerPaymentSchema>;

@@ -27,7 +27,7 @@ test("10: 앞선 모든 등록·취소가 감사 로그에 남고 관리자 화�
     await expect(page).toHaveURL(/action=CANCEL/);
     const row = page.getByTestId("audit").locator("tbody tr");
     await expect(row).toHaveCount(pays.filter((p) => p.canceledAt).length);
-    await expect(row.first()).toContainText("입금 착오");
+    await expect(page.getByTestId("audit")).toContainText("입금 착오");
     await page.setViewportSize({ width: 400, height: 800 });
     expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
   } finally {

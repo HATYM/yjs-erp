@@ -4,10 +4,17 @@ import { BusinessError } from "@/lib/errors";
 import { formatWon, MAX_AMOUNT } from "@/lib/money";
 import { recordAudit } from "@/modules/audit";
 import { calcTotals, checkPayment, documentStatus, formatDocNo, isVatOverrideAllowed, lineSupply, TERMS, type DocKind, type VatRounding } from "../lib";
-import type { CancelPaymentInput, DeleteDocumentInput, DocumentInput, PartnerPaymentInput, PaymentInput, PaymentMemoInput, UpdateDocumentInput } from "../schema";
+import type { CancelPaymentInput, DeleteDocumentInput, DocumentInput, PartnerPaymentInput, PaymentInput, PaymentMemoInput, ReplacePaymentInput, UpdateDocumentInput } from "../schema";
 
 // 권한은 검사하지 않는다. 화면과 API 에서는 authorizedAction(Phase 2)을 통해서만 호출할 것.
 export type Context = { actorId: string; today: string };
+
+/** 같은 구분(매출·매입) 안에서 승인번호가 겹치는지 확인한다. DB 의 부분 유일 인덱스가 최종 보장 */
+async function assertTaxInvoiceFree(tx: Tx, kind: DocKind, taxInvoiceNo: string, exceptId?: string) {
+  if (!taxInvoiceNo) return;
+  const other = await tx.document.findFirst({ where: { kind, taxInvoiceNo, deletedAt: null, ...(exceptId && { NOT: { id: exceptId } }) }, select: { docNo: true } });
+  if (other) throw new BusinessError("DUPLICATE_TAX_INVOICE", `이 승인번호는 이미 ${other.docNo} 전표에 등록되어 있습니다. 승인번호를 다시 확인하세요.`, "taxInvoiceNo");
+}
 
 async function nextDocNo(tx: Tx, kind: DocKind, docDate: string): Promise<string> {
   const yymm = docDate.slice(2, 4) + docDate.slice(5, 7);
@@ -62,6 +69,7 @@ export async function createDocument(db: Db, input: DocumentInput, ctx: Context)
     if (input.docDate > ctx.today)
       throw new BusinessError("FUTURE_DATE", "전표일은 오늘 이후로 정할 수 없습니다. 오늘이나 이전 날짜를 입력하세요.", "docDate");
 
+    await assertTaxInvoiceFree(tx, input.kind, input.taxInvoiceNo);
     const company = await tx.company.findFirstOrThrow();
     const amounts = computeAmounts(input.kind, input, company.vatRounding);
 
@@ -71,7 +79,7 @@ export async function createDocument(db: Db, input: DocumentInput, ctx: Context)
         companyId: company.id, partnerId: partner.id,
         docDate: toDbDate(input.docDate), dueDate: toDbDate(input.dueDate),
         taxType: input.taxType, vatRounding: company.vatRounding,
-        ...amounts, memo: input.memo, createdBy: ctx.actorId, idempotencyKey: input.idempotencyKey ?? null,
+        ...amounts, memo: input.memo, taxInvoiceNo: input.taxInvoiceNo, createdBy: ctx.actorId, idempotencyKey: input.idempotencyKey ?? null,
         lines: { create: lineRows(input.lines) },
       },
       include: { lines: true },
@@ -108,6 +116,7 @@ export async function updateDocument(db: Db, input: UpdateDocumentInput, ctx: Co
     if (firstPay && input.docDate > fromDbDate(firstPay.payDate))
       throw new BusinessError("AFTER_PAYMENT", `전표일은 첫 ${t.pay}일 ${fromDbDate(firstPay.payDate)}보다 늦을 수 없습니다. 더 이른 날짜를 입력하세요.`, "docDate");
 
+    await assertTaxInvoiceFree(tx, before.kind, input.taxInvoiceNo, input.id);
     const amounts = computeAmounts(before.kind, input, before.vatRounding);
     const paid = await paidOf(tx, input.id);
     if (amounts.totalAmount < paid)
@@ -118,7 +127,7 @@ export async function updateDocument(db: Db, input: UpdateDocumentInput, ctx: Co
       where: { id: input.id },
       data: {
         partnerId: input.partnerId, docDate: toDbDate(input.docDate), dueDate: toDbDate(input.dueDate), taxType: input.taxType,
-        memo: input.memo, ...amounts, version: { increment: 1 }, lines: { create: lineRows(input.lines) },
+        memo: input.memo, taxInvoiceNo: input.taxInvoiceNo, ...amounts, version: { increment: 1 }, lines: { create: lineRows(input.lines) },
       },
       include: { lines: { orderBy: { seq: "asc" } } },
     });
@@ -240,6 +249,73 @@ export async function registerPartnerPayment(db: Db, input: PartnerPaymentInput,
       include: { allocations: true },
     });
     await recordAudit(tx, { actorId: ctx.actorId, action: "CREATE", entity: "Payment", entityId: payment.id, after: payment });
+    return payment;
+  }, TX);
+}
+
+/**
+ * 등록한 수금·지급을 고친다. 결제 행은 DB 가 바꾸지 못하게 막으므로 기존 결제를 취소(사유 기록)하고 새 결제를 만든다.
+ * 메모만 바뀌면 취소하지 않고 메모만 고친다. 전표는 기존 결제가 나눠 넣은 전표 안에서만 고를 수 있다.
+ */
+export async function replacePayment(db: Db, input: ReplacePaymentInput, ctx: Context) {
+  const items = input.allocations.filter((a) => a.amount > 0n);
+  const amount = items.reduce((s, a) => s + a.amount, 0n);
+  return db.$transaction(async (tx) => {
+    const old = await tx.payment.findUnique({ where: { id: input.paymentId }, include: { allocations: true } });
+    if (!old) throw new BusinessError("NOT_FOUND", "결제 내역을 찾을 수 없습니다. 화면을 새로 고치세요.");
+    const kind: DocKind = old.kind === "RECEIPT" ? "SALES" : "PURCHASE";
+    const t = TERMS[kind];
+    const ids = old.allocations.map((a) => a.documentId);
+    await lockDocuments(tx, ids);
+
+    const duplicate = await tx.payment.findUnique({ where: { idempotencyKey: input.idempotencyKey } });
+    if (duplicate) {
+      if (duplicate.createdBy === ctx.actorId && old.canceledAt) return duplicate;
+      throw new BusinessError("DUPLICATE", "이미 처리된 요청입니다. 화면을 새로 고친 뒤 다시 수정하세요.");
+    }
+    if (old.canceledAt) throw new BusinessError("ALREADY_CANCELED", `이미 취소된 ${t.pay}이라 고칠 수 없습니다. 화면을 새로 고치세요.`);
+    if (!items.length) throw new BusinessError("TOO_SMALL", `${t.pay}액을 1원 이상 입력하세요. 없애려면 ${t.pay} 취소를 쓰세요.`, "amount");
+    if (amount > MAX_AMOUNT) throw new BusinessError("TOO_LARGE", "금액이 너무 큽니다. 나눠서 등록하세요.", "amount");
+    if (items.some((a) => !ids.includes(a.documentId)))
+      throw new BusinessError("MISMATCH", `원래 ${t.pay}에 없던 전표는 넣을 수 없습니다. 새 전표에는 ${t.pay}을 따로 등록하세요.`);
+    if (input.payDate > ctx.today) throw new BusinessError("FUTURE", `${t.pay}일은 오늘 이후로 정할 수 없습니다. 오늘이나 이전 날짜를 입력하세요.`, "payDate");
+
+    const oldAmount = new Map(old.allocations.map((a) => [a.documentId, a.amount]));
+    const same = fromDbDate(old.payDate) === input.payDate && old.method === input.method
+      && items.length === old.allocations.length && items.every((a) => oldAmount.get(a.documentId) === a.amount);
+    if (same) {
+      if (old.memo === input.memo) throw new BusinessError("NO_CHANGE", "바뀐 내용이 없습니다. 고칠 값을 입력하세요.");
+      const after = await tx.payment.update({ where: { id: old.id }, data: { memo: input.memo } });
+      await recordAudit(tx, { actorId: ctx.actorId, action: "UPDATE", entity: "Payment", entityId: old.id, before: old, after });
+      return after;
+    }
+
+    const canceled = await tx.payment.update({
+      where: { id: old.id },
+      data: { canceledAt: new Date(), canceledBy: ctx.actorId, cancelReason: `수정: ${input.reason}` },
+    });
+    await recordAudit(tx, { actorId: ctx.actorId, action: "CANCEL", entity: "Payment", entityId: old.id, before: old, after: canceled });
+
+    const docs = new Map((await tx.document.findMany({ where: { id: { in: ids } } })).map((d) => [d.id, d]));
+    for (const a of items) {
+      const doc = docs.get(a.documentId)!;
+      if (doc.deletedAt) throw new BusinessError("NOT_FOUND", `${doc.docNo} 은(는) 삭제된 전표라 넣을 수 없습니다. 이 전표의 금액을 0으로 하세요.`);
+      const balance = doc.totalAmount - (await paidOf(tx, doc.id));
+      const problem = checkPayment({ amount: a.amount, balance, payDate: input.payDate, docDate: fromDbDate(doc.docDate), today: ctx.today });
+      if (problem === "OVER_BALANCE")
+        throw new BusinessError(problem, `${doc.docNo} 에 넣은 금액이 넣을 수 있는 금액 ${formatWon(balance)}원보다 큽니다. 줄여서 다시 저장하세요.`, "allocations");
+      if (problem === "BEFORE_DOCUMENT")
+        throw new BusinessError(problem, `${t.pay}일이 ${doc.docNo} 의 전표일 ${fromDbDate(doc.docDate)}보다 빠릅니다. 그 이후 날짜를 입력하세요.`, "payDate");
+    }
+    const payment = await tx.payment.create({
+      data: {
+        kind: old.kind, partnerId: old.partnerId, payDate: toDbDate(input.payDate), amount, method: input.method, memo: input.memo,
+        idempotencyKey: input.idempotencyKey, createdBy: ctx.actorId,
+        allocations: { createMany: { data: items.map((a) => ({ documentId: a.documentId, amount: a.amount })) } },
+      },
+      include: { allocations: true },
+    });
+    await recordAudit(tx, { actorId: ctx.actorId, action: "CREATE", entity: "Payment", entityId: payment.id, after: { ...payment, replaces: old.id } });
     return payment;
   }, TX);
 }

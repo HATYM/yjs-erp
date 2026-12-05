@@ -1,5 +1,5 @@
 import type { Column, SheetSpec } from "@/io/types";
-import { STATUS_LABEL, TERMS, type DocKind } from "../lib";
+import { formatTaxInvoiceNo, STATUS_LABEL, TERMS, type DocKind } from "../lib";
 import type { DocumentList } from "../server/queries";
 import type { CombinedStatement, Statement } from "../server/statement";
 
@@ -10,10 +10,10 @@ export function documentSheet(kind: DocKind, rows: DocumentList["rows"], today: 
   const sum = (f: (r: DocumentList["rows"][number]) => bigint) => rows.reduce((s, r) => s + f(r), 0n);
   return {
     title: `${t.title} 목록`, subtitle: [`${today} 기준 · 용진솔루션`, `조건: ${conditions || "전체"}`],
-    columns: [col("일자", "date", 12), col("전표번호", "text", 14), col(t.party, "text", 26), col("품목", "text", 40), col("공급가", "money"), col("부가세", "money", 14), col("합계(VAT 포함)", "money"),
+    columns: [col("일자", "date", 12), col("전표번호", "text", 14), col("세금계산서 승인번호", "text", 28), col(t.party, "text", 26), col("품목", "text", 40), col("공급가", "money"), col("부가세", "money", 14), col("합계(VAT 포함)", "money"),
       col(`${t.pay}액`, "money"), col("잔액", "money"), col(`${t.pay} 횟수`, "number", 10), col("상태", "text", 8), col("만기", "date", 12)],
-    rows: rows.map((r) => [r.docDate, r.docNo, r.partner, r.item, r.supply, r.vat, r.total, r.paid, r.balance, r.payCount, STATUS_LABEL[r.status], r.dueDate]),
-    footer: ["", "합계", "", `${rows.length}건`, sum((r) => r.supply), sum((r) => r.vat), sum((r) => r.total), sum((r) => r.paid), sum((r) => r.balance), null, "", ""],
+    rows: rows.map((r) => [r.docDate, r.docNo, formatTaxInvoiceNo(r.taxInvoiceNo), r.partner, r.item, r.supply, r.vat, r.total, r.paid, r.balance, r.payCount, STATUS_LABEL[r.status], r.dueDate]),
+    footer: ["", "합계", "", "", `${rows.length}건`, sum((r) => r.supply), sum((r) => r.vat), sum((r) => r.total), sum((r) => r.paid), sum((r) => r.balance), null, "", ""],
   };
 }
 
