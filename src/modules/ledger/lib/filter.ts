@@ -27,7 +27,7 @@ export function parseBookFilter(p: Params, isDate: (s: string) => boolean): Book
 }
 
 /** 현재 조건에서 일부만 바꾼 주소. 조건이 바뀌면 1쪽으로 돌아간다 */
-export function bookHref(kind: DocKind, f: BookFilter, patch: Partial<BookFilter> & { doc?: string; form?: "new" | "edit" } = {}): string {
+export function bookHref(kind: DocKind, f: BookFilter, patch: Partial<BookFilter> & { doc?: string; form?: "new" | "edit" | "import" } = {}): string {
   const { doc, form, ...rest } = patch;
   const next = { ...f, ...(Object.keys(rest).length && rest.page === undefined ? { page: 1 } : {}), ...rest };
   const q = new URLSearchParams();

@@ -7,8 +7,10 @@ import { todayKst } from "@/lib/clock";
 import { getDb } from "@/lib/db";
 import { formatWon } from "@/lib/money";
 import { cn } from "@/lib/utils";
-import { METHOD_LABEL, TERMS, uuidOrEmpty, type DocKind } from "../lib";
+import { DetailPanel } from "@/components/detail-panel";
+import { METHOD_LABEL, one, TERMS, uuidOrEmpty, type DocKind } from "../lib";
 import { listOpenDocuments, listPartnersWithBalance, listRecentPayments } from "../server/queries";
+import { ImportPanel } from "./import-panel";
 import { PartnerPaymentForm } from "./partner-payment-form";
 import { PaymentActions } from "./payment-forms";
 
@@ -35,7 +37,12 @@ export async function PaymentEntryPage({ kind, params }: { kind: DocKind; params
 
   return (
     <>
-      <PageHead sticky crumb="거래처 원장" title={`${t.pay} 등록`} action={<Button asChild><Link href={partnerId ? `${t.path}?partner=${partnerId}` : t.path}>{t.title} 보기</Link></Button>}>
+      <PageHead sticky crumb="거래처 원장" title={`${t.pay} 등록`} action={
+        <div className="flex flex-wrap gap-2">
+          <Button asChild><a href={`/api/template${t.entry}`}>엑셀 양식</a></Button>
+          <Button asChild><Link scroll={false} href={`${t.entry}?${new URLSearchParams({ ...(partnerId && { partner: partnerId }), form: "import" })}`}>엑셀 올리기</Link></Button>
+          <Button asChild><Link href={partnerId ? `${t.path}?partner=${partnerId}` : t.path}>{t.title} 보기</Link></Button>
+        </div>}>
         {t.party}에서 {kind === "SALES" ? "받은" : "준"} 돈을 한 번에 입력하면, 잔액이 남은 전표에 만기가 빠른 순서로 나눠 등록합니다.
       </PageHead>
       {done && (
@@ -44,6 +51,11 @@ export async function PaymentEntryPage({ kind, params }: { kind: DocKind; params
         </p>
       )}
 
+      {one(params.form) === "import" && (
+        <DetailPanel key="import" crumb={`${t.pay} 등록`} title={`${t.pay} 엑셀 올리기`} closeHref={partnerId ? here : t.entry} keepOpen>
+          <ImportPanel type="payments" kind={kind} templateHref={`/api/template${t.entry}`} closeHref={partnerId ? here : t.entry} />
+        </DetailPanel>
+      )}
       <Panel title={`${t.party} 선택`} action={<span className="text-xs text-muted">잔액이 남은 {t.party} {partners.length}곳</span>}>
         <Form action={t.entry} scroll={false} className="flex flex-wrap items-center gap-2 px-[18px] py-3">
           <select name="partner" aria-label={t.party} defaultValue={partner ? partnerId : ""} key={partnerId}

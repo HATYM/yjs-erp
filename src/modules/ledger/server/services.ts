@@ -53,8 +53,13 @@ function computeAmounts(kind: DocKind, input: Pick<DocumentInput, "lines" | "tax
 const lineRows = (lines: DocumentInput["lines"]) => lines.map((l, i) => ({ ...l, seq: i + 1, supplyAmount: lineSupply(l) }));
 
 export async function createDocument(db: Db, input: DocumentInput, ctx: Context) {
+  return db.$transaction((tx) => createDocumentTx(tx, input, ctx), TX);
+}
+
+/** 이미 열린 트랜잭션 안에서 전표를 만든다(엑셀 일괄 등록이 함께 쓴다) */
+export async function createDocumentTx(tx: Tx, input: DocumentInput, ctx: Context) {
   const t = TERMS[input.kind];
-  return db.$transaction(async (tx) => {
+  {
     if (input.idempotencyKey) {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${input.idempotencyKey}, 0))`;
       const existing = await tx.document.findUnique({ where: { idempotencyKey: input.idempotencyKey }, include: { lines: true } });
@@ -86,7 +91,7 @@ export async function createDocument(db: Db, input: DocumentInput, ctx: Context)
     });
     await recordAudit(tx, { actorId: ctx.actorId, action: "CREATE", entity: "Document", entityId: document.id, after: document });
     return document;
-  }, TX);
+  }
 }
 
 async function lockForEdit(tx: Tx, id: string, version: number) {
@@ -205,14 +210,18 @@ export async function registerPayment(db: Db, input: PaymentInput, ctx: Context)
 
 /** 거래처 한 곳의 수금·지급 한 건을 여러 전표에 나눠 등록한다. 0원 줄은 무시한다 */
 export async function registerPartnerPayment(db: Db, input: PartnerPaymentInput, ctx: Context) {
+  return db.$transaction((tx) => registerPartnerPaymentTx(tx, input, ctx), TX);
+}
+
+/** 이미 열린 트랜잭션 안에서 거래처 단위 결제를 등록한다(엑셀 일괄 등록이 함께 쓴다) */
+export async function registerPartnerPaymentTx(tx: Tx, input: PartnerPaymentInput, ctx: Context) {
   const t = TERMS[input.kind];
   const items = input.allocations.filter((a) => a.amount > 0n);
   const amount = items.reduce((s, a) => s + a.amount, 0n);
   if (!items.length) throw new BusinessError("TOO_SMALL", `${t.pay}액을 1원 이상 입력하세요.`, "amount");
   if (amount > MAX_AMOUNT) throw new BusinessError("TOO_LARGE", "금액이 너무 큽니다. 나눠서 등록하세요.", "amount");
   if (input.payDate > ctx.today) throw new BusinessError("FUTURE", `${t.pay}일은 오늘 이후로 정할 수 없습니다. 오늘이나 이전 날짜를 입력하세요.`, "payDate");
-
-  return db.$transaction(async (tx) => {
+  {
     const ids = items.map((a) => a.documentId);
     await lockDocuments(tx, ids);
 
@@ -250,7 +259,7 @@ export async function registerPartnerPayment(db: Db, input: PartnerPaymentInput,
     });
     await recordAudit(tx, { actorId: ctx.actorId, action: "CREATE", entity: "Payment", entityId: payment.id, after: payment });
     return payment;
-  }, TX);
+  }
 }
 
 /**

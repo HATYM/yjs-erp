@@ -11,6 +11,7 @@ import { getDocumentDetail, getPartnerSummary, getVatRounding, listDocuments, li
 import { DocumentTable, SummaryTable } from "./book";
 import { DocumentDetailView } from "./document-detail";
 import { DocumentForm } from "./document-form";
+import { ImportPanel } from "./import-panel";
 import { StatusBadge } from "@/components/status-badge";
 
 type Params = Record<string, string | string[] | undefined>;
@@ -40,12 +41,22 @@ export async function BookPage({ kind, user, params }: { kind: DocKind; user: Cu
 
   return (
     <>
-      <PageHead sticky crumb="거래처 원장" title={t.title} action={canCreate && <Button asChild variant={t.tone}><Link scroll={false} href={bookHref(kind, filter, { page: filter.page, form: "new" })}>+ {t.doc} 등록</Link></Button>}>
+      <PageHead sticky crumb="거래처 원장" title={t.title} action={canCreate && (
+        <div className="flex flex-wrap gap-2">
+          <Button asChild><a href={`/api/template/${kind === "SALES" ? "ar" : "ap"}`}>엑셀 양식</a></Button>
+          <Button asChild><Link scroll={false} href={bookHref(kind, filter, { page: filter.page, form: "import" })}>엑셀 올리기</Link></Button>
+          <Button asChild variant={t.tone}><Link scroll={false} href={bookHref(kind, filter, { page: filter.page, form: "new" })}>+ {t.doc} 등록</Link></Button>
+        </div>)}>
         {kind === "SALES" ? "용진솔루션이 매출처에 판매하고 아직 받지 못한 금액입니다." : "용진솔루션이 매입처에서 구매하고 아직 지급하지 않은 금액입니다."} 한 전표에 {t.pay}을 여러 번 나눠 등록할 수 있습니다.
       </PageHead>
       <SummaryTable kind={kind} rows={summary} filter={filter} />
       <DocumentTable kind={kind} list={list} filter={filter} selected={docId} canExport={can(user.role, "export.read")} canUpdate={canUpdate} partnerName={summary.find((s) => s.id === filter.partner)?.name} />
 
+      {form === "import" && canCreate && (
+        <DetailPanel key="import" crumb={t.title} title={`${t.doc} 엑셀 올리기`} closeHref={closeHref} keepOpen>
+          <ImportPanel type="documents" kind={kind} templateHref={`/api/template/${kind === "SALES" ? "ar" : "ap"}`} closeHref={closeHref} />
+        </DetailPanel>
+      )}
       {creating && (
         <DetailPanel key="new" crumb={t.title} title={`${t.doc} 등록`} closeHref={closeHref} keepOpen>
           <DocumentForm kind={kind} partners={partners} today={today} rounding={rounding} basePath={closeHref} defaultPartner={filter.partner} />

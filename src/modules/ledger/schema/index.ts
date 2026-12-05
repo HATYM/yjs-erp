@@ -91,4 +91,15 @@ export const replacePaymentSchema = z.object({
   allocations: z.array(z.object({ documentId: z.uuid(), amount: won(0n) })).min(1).max(500),
 }).refine((p) => new Set(p.allocations.map((a) => a.documentId)).size === p.allocations.length, { path: ["allocations"], message: "같은 전표가 두 번 들어 있습니다. 화면을 새로 고치세요." });
 export type ReplacePaymentInput = z.output<typeof replacePaymentSchema>;
+/** 엑셀 일괄 등록. 파일은 base64(원본 600KB 이하). commit=false 면 미리보기만 한다 */
+export const MAX_IMPORT_BYTES = 600 * 1024;
+export const importSchema = z.object({
+  type: z.enum(["documents", "payments"]),
+  kind: z.enum(["SALES", "PURCHASE"]),
+  name: z.string().trim().max(200).default(""),
+  file: z.string().min(1, "파일을 고르세요.").max(Math.ceil(MAX_IMPORT_BYTES / 3) * 4, "파일이 너무 큽니다(600KB까지). 나눠서 올리세요.").regex(/^[A-Za-z0-9+/]+=*$/, "파일을 읽지 못했습니다. 다시 고르세요."),
+  commit: z.boolean().default(false),
+  idempotencyKey: z.uuid(),
+});
+export type ImportInput = z.output<typeof importSchema>;
 export type PartnerPaymentInput = z.output<typeof partnerPaymentSchema>;
