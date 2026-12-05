@@ -65,3 +65,15 @@ export type DeleteDocumentInput = z.output<typeof deleteDocumentSchema>;
 export type PaymentMemoInput = z.output<typeof paymentMemoSchema>;
 export type PaymentInput = z.output<typeof paymentSchema>;
 export type CancelPaymentInput = z.output<typeof cancelPaymentSchema>;
+
+/** 수금 등록·지급 등록 메뉴: 거래처 한 곳의 결제 한 건을 여러 전표에 나눠 등록한다 */
+export const partnerPaymentSchema = z.object({
+  kind: z.enum(["SALES", "PURCHASE"]),
+  partnerId: z.uuid("거래처를 선택하세요."),
+  payDate: date,
+  method: z.enum(["TRANSFER", "NOTE", "CARD", "CASH", "OFFSET"]),
+  memo: z.string().trim().max(500).default(""),
+  idempotencyKey: z.uuid(),
+  allocations: z.array(z.object({ documentId: z.uuid(), amount: won(0n) })).min(1, "전표를 한 건 이상 선택하세요.").max(500),
+}).refine((p) => new Set(p.allocations.map((a) => a.documentId)).size === p.allocations.length, { path: ["allocations"], message: "같은 전표가 두 번 들어 있습니다. 화면을 새로 고치세요." });
+export type PartnerPaymentInput = z.output<typeof partnerPaymentSchema>;

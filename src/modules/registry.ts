@@ -22,6 +22,8 @@ export type ModuleDef = {
 export const MODULES: readonly ModuleDef[] = [
   { id: "ar", title: "미수채권", path: "/ar", group: "거래처 원장", description: "매출처별 받을 돈, 분할 수금 등록", icon: "up", tone: "ar", permission: "ledger.read", ready: true, metric: "ar" },
   { id: "ap", title: "미지급금", path: "/ap", group: "거래처 원장", description: "매입처별 줄 돈, 분할 지급 등록", icon: "down", tone: "ap", permission: "ledger.read", ready: true, metric: "ap" },
+  { id: "receipts", title: "수금 등록", path: "/receipts", group: "거래처 원장", description: "매출처에서 받은 돈을 여러 전표에 나눠 등록", icon: "up", tone: "ar", permission: "payment.write", ready: true, home: false },
+  { id: "disbursements", title: "지급 등록", path: "/disbursements", group: "거래처 원장", description: "매입처에 준 돈을 여러 전표에 나눠 등록", icon: "down", tone: "ap", permission: "payment.write", ready: true, home: false },
   { id: "partners", title: "거래처 원장", path: "/partners", group: "거래처 원장", description: "거래처별 일자순 증감과 잔액", icon: "book", tone: "neutral", permission: "partner.read", ready: true, metric: "partners" },
   { id: "rfq", title: "견적요청", path: "/rfq", group: "영업", description: "고객 요청 접수와 매입처 견적 의뢰", icon: "message", tone: "neutral", permission: "ledger.read", ready: false },
   { id: "quotes", title: "견적서", path: "/quotes", group: "영업", description: "견적서 작성·발송, 매출 전표로 전환", icon: "file", tone: "neutral", permission: "ledger.read", ready: false },

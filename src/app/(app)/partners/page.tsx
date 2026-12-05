@@ -46,9 +46,9 @@ export default async function Page({ searchParams }: PageProps<"/partners">) {
         </Form>
         <div className="overflow-x-auto">
           <table className="w-full text-[13px]" data-testid="partners">
-            <thead><tr>{["상호", "유형", "사업자번호", "담당자", "연락처", "결제조건", "미수채권", "미지급금", ""].map((h, i) => <th key={i} className={cn("border-b border-line bg-sunk px-2.5 py-2 text-left text-[11.5px] font-medium whitespace-nowrap text-muted", i >= 5 && i <= 7 && "text-right")}>{h}</th>)}</tr></thead>
+            <thead><tr>{["상호", "유형", "사업자번호", "담당자", "연락처", "결제조건", "미수채권", "미지급금", "최근 전표일", "최근 결제일", ""].map((h, i) => <th key={i} className={cn("border-b border-line bg-sunk px-2.5 py-2 text-left text-[11.5px] font-medium whitespace-nowrap text-muted", i >= 5 && i <= 7 && "text-right")}>{h}</th>)}</tr></thead>
             <tbody>
-              {rows.length === 0 && <tr><td colSpan={9} className="p-7 text-center text-muted">조건에 맞는 거래처가 없습니다.</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={11} className="p-7 text-center text-muted">조건에 맞는 거래처가 없습니다.</td></tr>}
               {rows.map((r) => (
                 <tr key={r.id} className="relative hover:bg-sunk">
                   <td className={td}><Link className="after:absolute after:inset-0" href={`/partners/${r.id}/ledger`}>{r.name}</Link>{!r.isActive && <span className="ml-1.5 rounded-full bg-sunk px-2 text-[11px] text-muted">사용 중지</span>}</td>
@@ -56,6 +56,8 @@ export default async function Page({ searchParams }: PageProps<"/partners">) {
                   <td className={cn(td, "num")}>{formatBizNo(r.bizNo)}</td><td className={td}>{r.contact}</td><td className={cn(td, "num")}>{r.phone}</td>
                   <td className={cn(td, "num text-right")}>{r.termDays}일</td>
                   <td className={cn(td, "text-right")}><Money value={r.ar} /></td><td className={cn(td, "text-right")}><Money value={r.ap} /></td>
+                  <td className={cn(td, "num")}>{r.lastDocDate ?? <span className="text-muted">-</span>}</td>
+                  <td className={cn(td, "num")}>{r.lastPayDate ?? <span className="text-muted">-</span>}</td>
                   <td className={cn(td, "text-right")}>{canWrite && <Button asChild size="sm" className="relative z-[1]"><Link scroll={false} aria-label={`${r.name} 수정`} href={href({ edit: r.id })}>수정</Link></Button>}</td>
                 </tr>
               ))}

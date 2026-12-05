@@ -59,8 +59,11 @@ export async function getDashboard(db: Db, today: string) {
 export type Dashboard = Awaited<ReturnType<typeof getDashboard>>;
 
 export async function getPartnerSummary(db: Db, kind: DocKind, today: string) {
-  return db.$queryRaw<{ id: string; name: string; count: number; total: bigint; paid: bigint; balance: bigint; overdue: bigint }[]>`
+  return db.$queryRaw<{ id: string; name: string; count: number; total: bigint; paid: bigint; balance: bigint; overdue: bigint; lastDocDate: string | null; lastPayDate: string | null }[]>`
     SELECT p.id::text, p.name, count(b.id)::int AS count,
+           max(b."docDate")::text AS "lastDocDate",
+           (SELECT max(y."payDate")::text FROM "Payment" y WHERE y."partnerId" = p.id AND y."canceledAt" IS NULL
+              AND y.kind = CASE WHEN ${kind} = 'SALES' THEN 'RECEIPT'::"PaymentKind" ELSE 'DISBURSEMENT'::"PaymentKind" END) AS "lastPayDate",
            coalesce(sum(b."totalAmount"), 0)::bigint AS total, coalesce(sum(b.paid), 0)::bigint AS paid,
            coalesce(sum(b.balance), 0)::bigint AS balance,
            coalesce(sum(b.balance) FILTER (WHERE document_status(b."totalAmount", b.paid, b."dueDate", ${today}::date) = 'OVERDUE'), 0)::bigint AS overdue
@@ -145,3 +148,38 @@ export const listPartnerOptions = (db: Db, kind: DocKind, includeId?: string) =>
   });
 
 export const getVatRounding = async (db: Db) => (await db.company.findFirstOrThrow()).vatRounding;
+
+/** 수금·지급 등록 메뉴: 잔액이 남은 거래처 */
+export async function listPartnersWithBalance(db: Db, kind: DocKind) {
+  return db.$queryRaw<{ id: string; name: string; balance: bigint; count: number }[]>`
+    SELECT p.id::text, p.name, sum(b.balance)::bigint AS balance, count(*)::int AS count
+    FROM document_balance b JOIN "Partner" p ON p.id = b."partnerId"
+    WHERE b.kind = ${kind}::"DocKind" AND b.balance > 0
+    GROUP BY p.id, p.name ORDER BY p.name, p.id`;
+}
+
+/** 거래처의 잔액이 남은 전표. 배분 순서(만기 → 전표일 → 전표번호)로 정렬한다 */
+export async function listOpenDocuments(db: Db, kind: DocKind, partnerId: string, today: string) {
+  return db.$queryRaw<{ id: string; docNo: string; docDate: string; dueDate: string; total: bigint; paid: bigint; balance: bigint; status: DocStatus }[]>`
+    SELECT b.id::text, b."docNo", b."docDate"::text AS "docDate", b."dueDate"::text AS "dueDate",
+           b."totalAmount" AS total, b.paid, b.balance,
+           document_status(b."totalAmount", b.paid, b."dueDate", ${today}::date) AS status
+    FROM document_balance b
+    WHERE b.kind = ${kind}::"DocKind" AND b."partnerId" = ${partnerId}::uuid AND b.balance > 0
+    ORDER BY b."dueDate", b."docDate", b."docNo", b.id`;
+}
+
+/** 최근 수금·지급 내역(취소 포함) */
+export async function listRecentPayments(db: Db, kind: DocKind, partnerId = "", limit = 30) {
+  const rows = await db.payment.findMany({
+    where: { kind: kind === "SALES" ? "RECEIPT" : "DISBURSEMENT", ...(partnerId && { partnerId }) },
+    orderBy: [{ payDate: "desc" }, { createdAt: "desc" }], take: limit,
+    include: { partner: { select: { name: true } }, creator: { select: { name: true } }, allocations: { include: { document: { select: { docNo: true } } } } },
+  });
+  return rows.map((p) => ({
+    id: p.id, payDate: fromDbDate(p.payDate), partner: p.partner.name, amount: p.amount, method: p.method, memo: p.memo,
+    by: p.creator.name, canceled: p.canceledAt !== null,
+    docs: p.allocations.map((a) => ({ docNo: a.document.docNo, amount: a.amount })).sort((a, b) => (a.docNo < b.docNo ? -1 : 1)),
+  }));
+}
+export type RecentPayments = Awaited<ReturnType<typeof listRecentPayments>>;

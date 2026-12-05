@@ -19,9 +19,9 @@ export function SummaryTable({ kind, rows, filter }: { kind: DocKind; rows: Part
     <Panel title={`${t.party}별 잔액`} action={<span className="text-xs text-muted">행을 누르면 아래 목록이 그 거래처로 좁혀집니다</span>}>
       <div className="overflow-x-auto">
         <table className="w-full text-[13px]" data-testid="summary">
-          <thead><tr>{[t.party, "전표", `${t.doc} 합계`, `${t.pay}액`, `${t.title} 잔액`, "연체"].map((h, i) => <th key={h} className={cn(th, i > 0 && "text-right")}>{h}</th>)}</tr></thead>
+          <thead><tr>{[t.party, "전표", `${t.doc} 합계`, `${t.pay}액`, `${t.title} 잔액`, "연체", "최근 전표일", `최근 ${t.pay}일`].map((h, i) => <th key={h} className={cn(th, i > 0 && i < 6 && "text-right")}>{h}</th>)}</tr></thead>
           <tbody>
-            {rows.length === 0 && <tr><td colSpan={6} className="p-7 text-center text-muted">등록된 {t.party}가 없습니다. 거래처 관리에서 먼저 등록하세요.</td></tr>}
+            {rows.length === 0 && <tr><td colSpan={8} className="p-7 text-center text-muted">등록된 {t.party}가 없습니다. 거래처 관리에서 먼저 등록하세요.</td></tr>}
             {rows.map((r) => {
               const on = filter.partner === r.id;
               return (
@@ -34,6 +34,8 @@ export function SummaryTable({ kind, rows, filter }: { kind: DocKind; rows: Part
                   <td className={cn(td, "text-right")}><Money value={r.paid} /></td>
                   <td className={cn(td, "text-right font-bold")}><Money value={r.balance} /></td>
                   <td className={cn(td, "text-right", r.overdue ? "text-danger" : "text-muted")}>{r.overdue ? <Money value={r.overdue} /> : "-"}</td>
+                  <td className={cn(td, "num whitespace-nowrap")}>{r.lastDocDate ?? <span className="text-muted">-</span>}</td>
+                  <td className={cn(td, "num whitespace-nowrap")}>{r.lastPayDate ?? <span className="text-muted">-</span>}</td>
                 </tr>
               );
             })}
@@ -42,6 +44,7 @@ export function SummaryTable({ kind, rows, filter }: { kind: DocKind; rows: Part
             <tr>
               <td className={td}>합계</td><td className={cn(td, "num text-right")}>{rows.reduce((s, r) => s + r.count, 0)}</td>
               {[sumOf(rows, (r) => r.total), sumOf(rows, (r) => r.paid), sumOf(rows, (r) => r.balance), sumOf(rows, (r) => r.overdue)].map((v, i) => <td key={i} className={cn(td, "text-right")}><Money value={v} /></td>)}
+              <td className={td} colSpan={2} />
             </tr>
           </tfoot>
         </table>

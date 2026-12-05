@@ -4,7 +4,7 @@ import { BusinessError } from "@/lib/errors";
 import { formatWon, MAX_AMOUNT } from "@/lib/money";
 import { recordAudit } from "@/modules/audit";
 import { calcTotals, checkPayment, documentStatus, formatDocNo, isVatOverrideAllowed, lineSupply, TERMS, type DocKind, type VatRounding } from "../lib";
-import type { CancelPaymentInput, DeleteDocumentInput, DocumentInput, PaymentInput, PaymentMemoInput, UpdateDocumentInput } from "../schema";
+import type { CancelPaymentInput, DeleteDocumentInput, DocumentInput, PartnerPaymentInput, PaymentInput, PaymentMemoInput, UpdateDocumentInput } from "../schema";
 
 // 권한은 검사하지 않는다. 화면과 API 에서는 authorizedAction(Phase 2)을 통해서만 호출할 것.
 export type Context = { actorId: string; today: string };
@@ -186,6 +186,56 @@ export async function registerPayment(db: Db, input: PaymentInput, ctx: Context)
         payDate: toDbDate(input.payDate), amount: input.amount, method: input.method, memo: input.memo,
         idempotencyKey: input.idempotencyKey, createdBy: ctx.actorId,
         allocations: { create: { documentId: doc.id, amount: input.amount } },
+      },
+      include: { allocations: true },
+    });
+    await recordAudit(tx, { actorId: ctx.actorId, action: "CREATE", entity: "Payment", entityId: payment.id, after: payment });
+    return payment;
+  }, TX);
+}
+
+/** 거래처 한 곳의 수금·지급 한 건을 여러 전표에 나눠 등록한다. 0원 줄은 무시한다 */
+export async function registerPartnerPayment(db: Db, input: PartnerPaymentInput, ctx: Context) {
+  const t = TERMS[input.kind];
+  const items = input.allocations.filter((a) => a.amount > 0n);
+  const amount = items.reduce((s, a) => s + a.amount, 0n);
+  if (!items.length) throw new BusinessError("TOO_SMALL", `${t.pay}액을 1원 이상 입력하세요.`, "amount");
+  if (amount > MAX_AMOUNT) throw new BusinessError("TOO_LARGE", "금액이 너무 큽니다. 나눠서 등록하세요.", "amount");
+  if (input.payDate > ctx.today) throw new BusinessError("FUTURE", `${t.pay}일은 오늘 이후로 정할 수 없습니다. 오늘이나 이전 날짜를 입력하세요.`, "payDate");
+
+  return db.$transaction(async (tx) => {
+    const ids = items.map((a) => a.documentId);
+    await lockDocuments(tx, ids);
+
+    const duplicate = await tx.payment.findUnique({ where: { idempotencyKey: input.idempotencyKey }, include: { allocations: true } });
+    if (duplicate) {
+      const same = duplicate.createdBy === ctx.actorId && duplicate.amount === amount && duplicate.canceledAt === null
+        && duplicate.partnerId === input.partnerId && fromDbDate(duplicate.payDate) === input.payDate && duplicate.method === input.method;
+      if (same) return duplicate;
+      throw new BusinessError("DUPLICATE", "이미 처리된 요청입니다. 화면을 새로 고친 뒤 다시 등록하세요.");
+    }
+
+    const docs = await tx.document.findMany({ where: { id: { in: ids }, deletedAt: null } });
+    if (docs.length !== ids.length) throw new BusinessError("NOT_FOUND", "그사이 삭제된 전표가 있습니다. 화면을 새로 고친 뒤 다시 등록하세요.");
+    const byId = new Map(docs.map((d) => [d.id, d]));
+    for (const a of items) {
+      const doc = byId.get(a.documentId)!;
+      if (doc.partnerId !== input.partnerId || doc.kind !== input.kind)
+        throw new BusinessError("MISMATCH", `${doc.docNo} 은(는) 이 ${t.party}의 ${t.doc} 전표가 아닙니다. 화면을 새로 고치세요.`);
+      const balance = doc.totalAmount - (await paidOf(tx, doc.id));
+      const problem = checkPayment({ amount: a.amount, balance, payDate: input.payDate, docDate: fromDbDate(doc.docDate), today: ctx.today });
+      if (problem === "OVER_BALANCE")
+        throw new BusinessError(problem, `${doc.docNo} 에 넣은 금액이 잔액 ${formatWon(balance)}원보다 큽니다. 잔액 이하로 고치세요.`, "allocations");
+      if (problem === "BEFORE_DOCUMENT")
+        throw new BusinessError(problem, `${t.pay}일이 ${doc.docNo} 의 전표일 ${fromDbDate(doc.docDate)}보다 빠릅니다. ${t.pay}일을 늦추거나 이 전표의 금액을 0으로 하세요.`, "payDate");
+    }
+
+    const payment = await tx.payment.create({
+      data: {
+        kind: input.kind === "SALES" ? "RECEIPT" : "DISBURSEMENT", partnerId: input.partnerId,
+        payDate: toDbDate(input.payDate), amount, method: input.method, memo: input.memo,
+        idempotencyKey: input.idempotencyKey, createdBy: ctx.actorId,
+        allocations: { createMany: { data: items.map((a) => ({ documentId: a.documentId, amount: a.amount })) } },
       },
       include: { allocations: true },
     });

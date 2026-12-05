@@ -1,8 +1,8 @@
 import type { DocKind, DocStatus } from "./types";
 
 export const TERMS = {
-  SALES: { path: "/ar", tone: "ar", title: "미수채권", doc: "매출", pay: "수금", party: "매출처" },
-  PURCHASE: { path: "/ap", tone: "ap", title: "미지급금", doc: "매입", pay: "지급", party: "매입처" },
+  SALES: { path: "/ar", entry: "/receipts", tone: "ar", title: "미수채권", doc: "매출", pay: "수금", party: "매출처" },
+  PURCHASE: { path: "/ap", entry: "/disbursements", tone: "ap", title: "미지급금", doc: "매입", pay: "지급", party: "매입처" },
 } as const satisfies Record<DocKind, Record<string, string>>;
 
 export const STATUS_LABEL: Record<DocStatus, string> = {

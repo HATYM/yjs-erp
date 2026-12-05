@@ -63,3 +63,17 @@ export function docNoPrefix(kind: DocKind, docDate: string): string {
 }
 export const formatDocNo = (kind: DocKind, docDate: string, seq: number): string =>
   docNoPrefix(kind, docDate) + String(seq).padStart(3, "0");
+
+/**
+ * 거래처 단위 수금·지급액을 전표에 나눈다. docs 는 만기 → 전표일 → 전표번호 순으로 정렬해 넘긴다.
+ * 오래된 전표부터 잔액만큼 채우고, 남는 금액은 돌려준다(초과분은 등록하지 않는다).
+ */
+export function allocateOldestFirst<T extends { id: string; balance: bigint }>(amount: bigint, docs: T[]) {
+  let left = amount > 0n ? amount : 0n;
+  const rows = docs.map((d) => {
+    const take = d.balance > 0n ? (left < d.balance ? left : d.balance) : 0n;
+    left -= take;
+    return { id: d.id, amount: take };
+  });
+  return { rows, unallocated: left };
+}
