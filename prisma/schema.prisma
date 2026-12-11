@@ -182,6 +182,8 @@ model AuditLog {
 model User {
   id                 String     @id @default(uuid()) @db.Uuid
   name               String
+  /// 납품확인서 보내는 담당자 연락처
+  phone              String     @default("")
   email              String     @unique
   emailVerified      Boolean    @default(false)
   image              String?
@@ -196,6 +198,8 @@ model User {
   createdPayments    Payment[]  @relation("createdPayments")
   canceledPayments   Payment[]  @relation("canceledPayments")
   auditLogs          AuditLog[]
+  deliveryCreated    DeliveryNote[] @relation("deliveryCreated")
+  deliveryUpdated    DeliveryNote[] @relation("deliveryUpdated")
 }
 
 model Session {
@@ -269,4 +273,57 @@ model SiteCredential {
   deletedAt    DateTime? @db.Timestamptz(3)
 
   @@index([siteName])
+}
+
+/// 납품확인서. 삭제는 soft delete. legacyId 는 NAS 납품확인서 시스템의 번호
+model DeliveryNote {
+  id              String             @id @default(uuid()) @db.Uuid
+  noteDate        DateTime           @db.Date
+  senderCompany   String
+  senderAddress   String
+  senderName      String
+  senderPhone     String             @default("")
+  companyMode     String             @default("default")
+  method          String
+  boxCount        Int
+  destAddress     String             @default("")
+  receiverCompany String
+  receiverName    String             @default("")
+  receiverTitle   String             @default("")
+  receiverPhone   String             @default("")
+  cutLine         Boolean            @default(true)
+  legacyId        Int?               @unique
+  version         Int                @default(1)
+  createdBy       String             @db.Uuid
+  updatedBy       String             @db.Uuid
+  createdAt       DateTime           @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime           @updatedAt @db.Timestamptz(3)
+  deletedAt       DateTime?          @db.Timestamptz(3)
+  lines           DeliveryNoteLine[]
+  creator         User               @relation("deliveryCreated", fields: [createdBy], references: [id], onDelete: Restrict)
+  updater         User               @relation("deliveryUpdated", fields: [updatedBy], references: [id], onDelete: Restrict)
+
+  @@index([noteDate])
+}
+
+model DeliveryNoteLine {
+  id          String       @id @default(uuid()) @db.Uuid
+  noteId      String       @db.Uuid
+  seq         Int
+  pn          String       @default("")
+  description String       @default("")
+  quantity    Int
+  note        DeliveryNote @relation(fields: [noteId], references: [id], onDelete: Restrict)
+
+  @@unique([noteId, seq])
+}
+
+/// 품목(P/N) 목록. P/N 은 대소문자·앞뒤 공백을 무시하고 유일(마이그레이션의 함수 인덱스)
+model Product {
+  id          String   @id @default(uuid()) @db.Uuid
+  pn          String
+  description String
+  source      String
+  createdAt   DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(3)
 }

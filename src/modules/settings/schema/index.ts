@@ -16,12 +16,15 @@ export const companySchema = z.object({
   ceo: z.string().trim().max(50),
   vatRounding: z.enum(["FLOOR", "ROUND"]),
 });
+/** 납품확인서 '보내는 담당자' 연락처로 쓴다 */
+const phoneField = z.string().trim().max(30, "연락처는 30자 이하로 입력하세요.").regex(/^[0-9+\-() ]*$/, "연락처는 숫자와 - 만 쓰세요. 예: 010-1234-5678").default("");
 export const createUserSchema = z.object({
   name: z.string().trim().min(1, "이름을 입력하세요.").max(50),
+  phone: phoneField,
   email: z.string().trim().toLowerCase().pipe(z.email("이메일 형식이 맞지 않습니다. 예: name@company.co.kr").max(200)),
   role: z.enum(ROLES),
 });
-export const updateUserSchema = z.object({ id: z.uuid(), name: z.string().trim().min(1, "이름을 입력하세요.").max(50), role: z.enum(ROLES), isActive: z.boolean() });
+export const updateUserSchema = z.object({ id: z.uuid(), name: z.string().trim().min(1, "이름을 입력하세요.").max(50), phone: phoneField, role: z.enum(ROLES), isActive: z.boolean() });
 export const resetPasswordSchema = z.object({ id: z.uuid() });
 export type CompanyInput = z.output<typeof companySchema>;
 export type CreateUserInput = z.output<typeof createUserSchema>;

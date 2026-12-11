@@ -1,0 +1,45 @@
+import { z } from "zod";
+import { isDateString } from "@/lib/clock";
+import { MAX_LINES } from "../lib";
+
+const str = (max = 2000) => z.string().trim().max(max, `${max}자 이하로 입력하세요.`);
+const required = (label: string, max = 2000) => str(max).min(1, `${label}을(를) 입력하세요.`);
+
+export const lineSchema = z.object({
+  pn: str(200).default(""),
+  description: str().default(""),
+  quantity: z.coerce.number({ error: "수량은 숫자로 입력하세요." }).int("수량은 정수로 입력하세요.").min(1, "수량은 1 이상으로 입력하세요.").max(1_000_000),
+}).refine((l) => l.pn || l.description, { message: "SKU 또는 Description 을 입력하세요.", path: ["pn"] });
+
+export const noteFields = {
+  noteDate: z.string().refine(isDateString, "납품일자를 2026-12-11 처럼 입력하세요."),
+  companyMode: z.enum(["default", "manual"]).default("default"),
+  senderCompany: required("보내는 회사명", 200),
+  senderAddress: required("회사 주소", 500),
+  senderName: required("담당자", 100),
+  senderPhone: str(50).default(""),
+  method: required("배송 방법", 50),
+  boxCount: z.coerce.number({ error: "BOX 수량은 숫자로 입력하세요." }).int("BOX 수량은 정수로 입력하세요.").min(1, "BOX 수량은 1 이상으로 입력하세요.").max(100_000),
+  destAddress: str(500).default(""),
+  receiverCompany: required("받는 회사명", 200),
+  receiverName: str(100).default(""),
+  receiverTitle: str(100).default(""),
+  receiverPhone: str(50).default(""),
+  cutLine: z.boolean().default(true),
+  lines: z.array(lineSchema).min(1, "제품을 한 줄 이상 입력하세요.").max(MAX_LINES, `제품은 ${MAX_LINES}줄까지 입력할 수 있습니다.`),
+};
+export const createNoteSchema = z.object(noteFields);
+export const updateNoteSchema = z.object({ ...noteFields, id: z.uuid(), version: z.number().int().min(1) });
+export const noteIdSchema = z.object({ id: z.uuid() });
+export type NoteInput = z.output<typeof createNoteSchema>;
+export type UpdateNoteInput = z.output<typeof updateNoteSchema>;
+
+export const productSchema = z.object({ pn: required("P/N", 200), description: required("Description") });
+export const updateProductSchema = productSchema.extend({ id: z.uuid() });
+export const deleteProductsSchema = z.object({ ids: z.array(z.uuid()).min(1, "삭제할 품목을 고르세요.").max(500) });
+export const MAX_PRODUCT_UPLOAD = 2 * 1024 * 1024;
+export const uploadProductsSchema = z.object({
+  name: z.string().trim().max(200).default(""),
+  file: z.string().min(1, "파일을 고르세요.").max(Math.ceil(MAX_PRODUCT_UPLOAD / 3) * 4, "파일이 너무 큽니다(2MB까지).").regex(/^[A-Za-z0-9+/]+=*$/, "파일을 읽지 못했습니다. 다시 고르세요."),
+});
+export type ProductInput = z.output<typeof productSchema>;

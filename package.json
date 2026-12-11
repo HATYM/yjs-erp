@@ -17,6 +17,7 @@
     "db:migrate": "prisma migrate deploy",
     "db:seed": "tsx prisma/seed.ts",
     "dev:users": "tsx scripts/dev-users.ts",
+    "delivery:import": "tsx scripts/import-delivery.ts",
     "test:e2e": "npm run build && playwright test",
     "admin:create": "tsx scripts/create-admin.ts"
   },

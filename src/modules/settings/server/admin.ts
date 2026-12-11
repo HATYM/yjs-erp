@@ -7,7 +7,7 @@ import { recordAudit } from "@/modules/audit";
 import type { CompanyInput, CreateUserInput, UpdateUserInput } from "../schema";
 
 type Context = { actorId: string };
-const SAFE = { id: true, name: true, email: true, role: true, isActive: true, mustChangePassword: true } as const; // 감사 로그에 비밀번호가 들어가지 않게 한다
+const SAFE = { id: true, name: true, phone: true, email: true, role: true, isActive: true, mustChangePassword: true } as const; // 감사 로그에 비밀번호가 들어가지 않게 한다
 const temporaryPassword = () => randomBytes(12).toString("base64url");
 
 export async function updateCompany(db: Db, input: CompanyInput, ctx: Context) {

@@ -174,6 +174,17 @@ powershell -STA -ExecutionPolicy Bypass -File scripts/setup-production.ps1 -Ref 
 3. `main`에 올리면 Vercel이 배포합니다.
 4. 문제가 있으면 Vercel **Deployments → Instant Rollback**으로 되돌립니다. DB는 되돌아가지 않습니다.
 
+## 납품확인서 기존 데이터 옮기기 (NAS → 운영, 한 번)
+
+NAS 납품확인서 시스템(`\\192.168.50.10\delivery doc`)의 납품 이력과 품목 리스트를 옮긴다. 원본 계정·작업 로그는 옮기지 않는다.
+
+1. 위 '업데이트 배포'로 마이그레이션 `00000000000008_delivery_note` 를 먼저 적용한다.
+2. NAS 의 `data\delivery.db` 를 저장소 **밖**(예: 바탕화면)에 복사한다. 실제 거래 데이터이므로 저장소에 넣지 않는다.
+3. 운영 마이그레이션 접속 정보(`.env.deploy` 의 owner 접속 주소, 인증서 포함)를 `MIGRATE_DATABASE_URL` 로 두고 실행한다.
+   `npm run delivery:import -- "<복사한 delivery.db>" <관리자 이메일>`
+4. "납품 이력 N건 중 N건, 품목 M개 중 M개를 옮겼습니다." 를 확인한다. 다시 실행해도 이미 옮긴 것은 건너뛴다.
+5. 납품확인서 메뉴에서 이력과 품목 수를 원본과 비교한 뒤 NAS 컨테이너(`yongjin-delivery`)를 멈춘다. `backup` 폴더는 보관한다.
+
 ## 문제 해결
 
 | 증상 | 확인할 것 |

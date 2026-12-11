@@ -96,20 +96,20 @@ describe("거래처 원장", () => {
 
 describe("설정", () => {
   const admin = (n: string) => createUser(owner, { name: n, email: `${n}@example.test`, role: "ADMIN", password: randomUUID(), mustChangePassword: false });
-  const upd = (u: { id: string; name: string }, extra: object, by: string) => updateUser(app, { id: u.id, name: u.name, role: "ADMIN", isActive: true, ...extra }, { actorId: by });
+  const upd = (u: { id: string; name: string }, extra: object, by: string) => updateUser(app, { id: u.id, name: u.name, phone: "", role: "ADMIN", isActive: true, ...extra }, { actorId: by });
   it("자사 정보 변경과 감사 로그", async () => {
     await updateCompany(app, { name: "용진솔루션", bizNo: "1234567891", ceo: "대표", vatRounding: "ROUND" }, ctx);
     expect(await owner.auditLog.findFirst()).toMatchObject({ entity: "Company", before: { vatRounding: "FLOOR" }, after: { vatRounding: "ROUND" } });
   });
   it("사용자 추가: 임시 비밀번호는 감사 로그에 없고 첫 로그인 때 변경", async () => {
-    const i = await addUser(app, { name: "새 직원", email: "new@example.test", role: "SALES" }, ctx);
+    const i = await addUser(app, { name: "새 직원", phone: "010-1234-5678", email: "new@example.test", role: "SALES" }, ctx);
     expect(i.password.length).toBeGreaterThanOrEqual(16);
     const u = await owner.user.findUniqueOrThrow({ where: { email: "new@example.test" }, include: { accounts: true } });
     expect(u.mustChangePassword).toBe(true);
     const log = JSON.stringify((await owner.auditLog.findMany()).map((l) => [l.before, l.after]));
     expect(log).not.toContain(i.password);
     expect(log).not.toContain(u.accounts[0]!.password!);
-    await expect(addUser(app, { name: "x", email: "new@example.test", role: "VIEWER" }, ctx)).rejects.toMatchObject({ code: "DUPLICATE_EMAIL" });
+    await expect(addUser(app, { name: "x", phone: "", email: "new@example.test", role: "VIEWER" }, ctx)).rejects.toMatchObject({ code: "DUPLICATE_EMAIL" });
     expect((await listUsers(app)).map((x) => x.email)).toEqual(["new@example.test"]); // 로그인할 수 없는 시드 사용자는 빠진다
   });
   it("자신의 권한 변경·중지·초기화 불가", async () => {

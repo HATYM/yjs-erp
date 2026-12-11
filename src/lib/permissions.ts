@@ -21,6 +21,10 @@ export const PERMISSIONS = {
   "audit.read": ADMIN,
   "account.self": ALL,
   "vault.manage": FINANCE,
+  "delivery.read": ALL,
+  "delivery.write": ["ADMIN", "ACCOUNTING", "SALES"],
+  "delivery.delete": ADMIN,
+  "product.manage": ADMIN,
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;
