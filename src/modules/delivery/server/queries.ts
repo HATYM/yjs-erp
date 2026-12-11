@@ -66,9 +66,19 @@ export async function getNote(db: Db, id: string) {
 }
 export type Note = NonNullable<Awaited<ReturnType<typeof getNote>>>;
 
-/** 담당자 목록: 사용 중인 사용자(이름·연락처) */
-export const listStaff = (db: Db) =>
-  db.user.findMany({ where: { isActive: true, accounts: { some: { providerId: "credential" } } }, select: { name: true, phone: true }, orderBy: { name: "asc" } });
+/** 담당자 목록: 사용 중인 사용자(이름·연락처) + 납품 이력에만 있는 보내는 담당자(가장 최근 연락처) */
+export async function listStaff(db: Db) {
+  const users = await db.user.findMany({ where: { isActive: true, accounts: { some: { providerId: "credential" } } }, select: { name: true, phone: true }, orderBy: { name: "asc" } });
+  const past = await db.$queryRaw<{ name: string; phone: string }[]>`
+    SELECT name, phone FROM (
+      SELECT DISTINCT ON (lower(btrim("senderName"))) btrim("senderName") AS name, "senderPhone" AS phone
+      FROM "DeliveryNote" WHERE "deletedAt" IS NULL AND btrim("senderName") <> ''
+      ORDER BY lower(btrim("senderName")), "noteDate" DESC, "createdAt" DESC
+    ) s ORDER BY name LIMIT 500`;
+  const known = new Set(users.map((u) => u.name.trim().toLowerCase()));
+  return [...users.map((u) => ({ ...u, registered: true })), ...past.filter((p) => !known.has(p.name.toLowerCase())).map((p) => ({ ...p, registered: false }))];
+}
+export type Staff = Awaited<ReturnType<typeof listStaff>>[number];
 
 /** 기존 수신처: 같은 (주소·회사·담당자·직함·연락처) 묶음은 가장 최근 것 하나만 */
 export async function searchRecipients(db: Db, query: string) {

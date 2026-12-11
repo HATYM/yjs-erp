@@ -7,8 +7,9 @@ import { cn } from "@/lib/utils";
 import { DEFAULT_SENDER, METHODS, type EditorNote } from "../lib";
 import { createNoteAction, searchProductsAction, searchRecipientsAction, updateNoteAction } from "../server/actions";
 import { Paper } from "./paper";
+import { Suggest } from "./suggest";
 
-type Staff = { name: string; phone: string };
+type Staff = { name: string; phone: string; registered: boolean };
 type Line = { key: number; pn: string; description: string; quantity: string };
 
 const input = "w-full rounded-sm border border-line bg-surface px-2.5 py-1.5 text-[13.5px] text-ink aria-invalid:border-danger";
@@ -17,41 +18,18 @@ const h2 = "mt-5 mb-2.5 border-b border-line pb-2 text-[15px] font-bold first:mt
 let keySeq = 0;
 const blankLine = (): Line => ({ key: ++keySeq, pn: "", description: "", quantity: "1" });
 
-/** 품목 자동완성(원본: 입력 180ms 뒤 검색, P/N·Description 어느 칸에서든) */
+/** 품목 자동완성(원본: 입력 180ms 뒤 검색, P/N·Description 어느 칸에서든). 고르면 두 칸을 함께 채운다 */
 function ProductInputs({ line, onChange, onRemove, n }: { line: Line; onChange: (l: Line) => void; onRemove: () => void; n: number }) {
-  const [list, setList] = useState<{ pn: string; description: string }[]>([]);
-  const [focus, setFocus] = useState<"pn" | "description" | null>(null);
-  const seq = useRef(0);
-  function type(k: "pn" | "description", v: string) {
-    onChange({ ...line, [k]: v });
-    const my = ++seq.current;
-    setList([]);
-    if (!v.trim()) return;
-    setTimeout(async () => {
-      if (my !== seq.current) return;
-      const r = await searchProductsAction({ q: v.trim() }).catch(() => null);
-      if (my === seq.current && r?.ok) setList(r.data);
-    }, 180);
-  }
+  const find = async (q: string) => { const r = await searchProductsAction({ q }); return r.ok ? r.data : []; };
   return (
-    <div className="relative my-1 grid grid-cols-[1fr_2fr_65px_34px] gap-1">
+    <div className="my-1 grid grid-cols-[1fr_2fr_65px_34px] gap-1">
       {(["pn", "description"] as const).map((k) => (
-        <input key={k} aria-label={`${n}행 ${k === "pn" ? "SKU" : "Description"}`} className={input} value={line[k]} autoComplete="off"
-          onChange={(e) => type(k, e.target.value)} onFocus={() => setFocus(k)} onBlur={() => setTimeout(() => { setFocus(null); setList([]); }, 150)}
-          onKeyDown={(e) => { if (e.key === "Escape") setList([]); }} />
+        <Suggest key={k} ariaLabel={`${n}행 ${k === "pn" ? "SKU" : "Description"}`} className={input} value={line[k]} listLabel="품목 검색 결과"
+          onChange={(v) => onChange({ ...line, [k]: v })} find={find} onPick={(p) => onChange({ ...line, pn: p.pn, description: p.description })}
+          render={(p) => `${p.pn} | ${p.description}`} />
       ))}
       <input aria-label={`${n}행 수량`} type="number" min={1} className={input} value={line.quantity} onChange={(e) => onChange({ ...line, quantity: e.target.value })} />
       <Button size="sm" aria-label={`${n}행 삭제`} onClick={onRemove}>×</Button>
-      {focus && list.length > 0 && (
-        <div role="listbox" aria-label="품목 검색 결과" className="absolute top-full right-0 left-0 z-10 max-h-60 overflow-auto rounded-sm border border-line bg-surface shadow-lg">
-          {list.map((p) => (
-            <button key={p.pn} type="button" role="option" aria-selected={false} className="block w-full px-2.5 py-1.5 text-left text-[12.5px] hover:bg-sunk"
-              onMouseDown={(e) => e.preventDefault()} onClick={() => { seq.current++; onChange({ ...line, pn: p.pn, description: p.description }); setList([]); }}>
-              {p.pn} | {p.description}
-            </button>
-          ))}
-        </div>
-      )}
     </div>
   );
 }
@@ -113,8 +91,6 @@ export function DeliveryEditor({ initial, blank, staff, canWrite, readOnly, auto
     return () => o.disconnect();
   }, []);
   const editing = !!initial.id && !readOnly;
-  const [manualStaff, setManualStaff] = useState(() => !!initial.senderName && !staff.some((s) => s.name === initial.senderName));
-  const staffPick = manualStaff ? "manual" : staff.some((s) => s.name === d.senderName) ? d.senderName : "";
   const set = (patch: Partial<EditorNote>) => setD((v) => ({ ...v, ...patch }));
   const paper = { ...d, lines };
 
@@ -151,7 +127,6 @@ export function DeliveryEditor({ initial, blank, staff, canWrite, readOnly, auto
     if (!confirm("입력 내용을 초기화할까요?")) return;
     if (initial.id) return router.push("/delivery");
     setD(blank);
-    setManualStaff(!!blank.senderName && !staff.some((s) => s.name === blank.senderName));
     setLines([blankLine()]);
   }
   const err = save.fields;
@@ -160,6 +135,19 @@ export function DeliveryEditor({ initial, blank, staff, canWrite, readOnly, auto
       <label className={label} htmlFor={`f-${k}`}>{text}</label>
       <input id={`f-${k}`} type={type} min={type === "number" ? 1 : undefined} className={input} aria-invalid={!!err[k]} value={String(d[k])}
         onChange={(e) => set({ [k]: e.target.value })} />
+      {err[k] && <p className="text-[12.5px] text-danger">{err[k]}</p>}
+    </div>
+  );
+
+  const pickRecipient = (r: Recipient) => set({ destAddress: r.destAddress, receiverCompany: r.receiverCompany, receiverName: r.receiverName, receiverTitle: r.receiverTitle, receiverPhone: r.receiverPhone });
+  const findRecipients = async (q: string) => { if (!q) return []; const r = await searchRecipientsAction({ q }); return r.ok ? r.data.slice(0, 30) : []; };
+  // 받는 곳 회사명·담당자: 입력하면 기존 수신처를 보여 주고, 고르면 주소·회사명·담당자·직함·연락처를 함께 채운다
+  const recipientField = (k: "receiverCompany" | "receiverName", text: string) => (
+    <div>
+      <label className={label} htmlFor={`f-${k}`}>{text}</label>
+      <Suggest<Recipient> id={`f-${k}`} className={input} value={d[k]} invalid={!!err[k]} listLabel="기존 수신처" onChange={(v) => set({ [k]: v })}
+        find={findRecipients} onPick={pickRecipient}
+        render={(r) => <><strong>{[r.receiverCompany, r.receiverName, r.receiverTitle].filter(Boolean).join(" · ")}</strong><span className="block text-muted">{[r.destAddress, r.receiverPhone].filter(Boolean).join(" · ")}</span></>} />
       {err[k] && <p className="text-[12.5px] text-danger">{err[k]}</p>}
     </div>
   );
@@ -179,15 +167,13 @@ export function DeliveryEditor({ initial, blank, staff, canWrite, readOnly, auto
         </select>
         {d.companyMode === "manual" && field("senderCompany", "회사명 직접입력")}
         {field("senderAddress", "회사 주소")}
-        <label className={label} htmlFor="f-staff">담당자</label>
-        <select id="f-staff" className={input} value={staffPick}
-          onChange={(e) => { const s = staff.find((x) => x.name === e.target.value); setManualStaff(e.target.value === "manual"); set(s ? { senderName: s.name, senderPhone: s.phone } : { senderName: "", senderPhone: "" }); }}>
-          <option value="">담당자 선택</option>
-          {staff.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
-          <option value="manual">직접입력</option>
-        </select>
-        {staffPick === "manual" && field("senderName", "담당자명 직접입력")}
-        {err.senderName && staffPick !== "manual" && <p className="text-[12.5px] text-danger">{err.senderName}</p>}
+        <label className={label} htmlFor="f-senderName">담당자</label>
+        <Suggest<Staff> id="f-senderName" className={input} value={d.senderName} invalid={!!err.senderName} listLabel="담당자 목록" openOnFocus
+          onChange={(v) => set({ senderName: v })} onPick={(s) => set({ senderName: s.name, senderPhone: s.phone })}
+          find={(q) => staff.filter((s) => !q || `${s.name} ${s.phone}`.toLowerCase().includes(q.toLowerCase())).slice(0, 50)}
+          render={(s) => <>{s.name}{s.phone && <span className="ml-2 text-muted">{s.phone}</span>}{!s.registered && <span className="ml-2 text-muted">(이력)</span>}</>} />
+        <p className="mt-1 text-xs text-muted">이름을 입력하거나 목록에서 고르면 연락처를 불러옵니다. 목록에 없으면 입력한 이름을 씁니다.</p>
+        {err.senderName && <p className="text-[12.5px] text-danger">{err.senderName}</p>}
         {field("senderPhone", "연락처")}
         <Button size="sm" className="mt-2" onClick={() => set({ companyMode: "default", senderCompany: DEFAULT_SENDER.company, senderAddress: DEFAULT_SENDER.address })}>회사 기본값 복원</Button>
 
@@ -208,10 +194,10 @@ export function DeliveryEditor({ initial, blank, staff, canWrite, readOnly, auto
         {field("boxCount", "BOX 수량", "number")}
 
         <h2 className={h2}>04 받는 곳</h2>
-        {canWrite && !readOnly && <RecipientSearch onPick={(r) => set({ destAddress: r.destAddress, receiverCompany: r.receiverCompany, receiverName: r.receiverName, receiverTitle: r.receiverTitle, receiverPhone: r.receiverPhone })} />}
+        {canWrite && !readOnly && <RecipientSearch onPick={pickRecipient} />}
         {field("destAddress", "주소")}
-        {field("receiverCompany", "회사명")}
-        {field("receiverName", "담당자")}
+        {recipientField("receiverCompany", "회사명")}
+        {recipientField("receiverName", "담당자")}
         {field("receiverTitle", "직함")}
         {field("receiverPhone", "연락처")}
 

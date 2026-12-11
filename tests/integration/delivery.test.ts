@@ -5,7 +5,7 @@ import { toXlsx } from "@/io/xlsx";
 import { parseHistoryFilter } from "@/modules/delivery/lib";
 import { noteXlsx } from "@/modules/delivery/io/excel";
 import { createNoteSchema, updateNoteSchema } from "@/modules/delivery/schema";
-import { getNote, listNotes, searchProducts, searchRecipients } from "@/modules/delivery/server/queries";
+import { getNote, listNotes, listStaff, searchProducts, searchRecipients } from "@/modules/delivery/server/queries";
 import { addProduct, createNote, deleteNote, deleteProducts, updateNote, uploadProducts } from "@/modules/delivery/server/services";
 import { app, close, owner, reset } from "./helpers";
 
@@ -53,6 +53,13 @@ describe("납품확인서", () => {
     expect(await count({ q: "100%" })).toBe(0);
     const later = await createNote(app, note({ noteDate: "2026-11-01" }), ctx);
     expect((await listNotes(app, parseHistoryFilter({}), later.id)).rows[0]!.id).toBe(later.id); // 방금 저장한 건이 맨 위
+  });
+
+  it("담당자 목록: 사용자 + 이력에만 있는 담당자(가장 최근 연락처)", async () => {
+    await createNote(app, note({ noteDate: "2026-12-01", senderName: "김태환", senderPhone: "010-1" }), ctx);
+    await createNote(app, note({ noteDate: "2026-12-05", senderName: "김태환 ", senderPhone: "010-2" }), ctx);
+    const staff = await listStaff(app);
+    expect(staff.filter((s) => s.name === "김태환")).toEqual([{ name: "김태환", phone: "010-2", registered: false }]);
   });
 
   it("기존 수신처는 같은 묶음을 한 번만, 최근 납품일과 함께", async () => {

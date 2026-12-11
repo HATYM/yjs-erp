@@ -74,6 +74,22 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
   await page.getByTestId("recipients").getByRole("button", { name: /가람대학교/ }).click();
   await expect(page.getByLabel("직함")).toHaveValue("주임");
 
+  // 입력해서 불러오기: 받는 곳 담당자 이름 → 수신처 전체, 보내는 담당자 → 연락처, Description → P/N
+  await page.goto("/delivery");
+  await page.getByLabel("담당자", { exact: true }).last().fill("홍길");
+  await page.getByRole("listbox", { name: "기존 수신처" }).getByRole("option", { name: /가람대학교/ }).click();
+  await expect(page.getByLabel("직함")).toHaveValue("주임");
+  await expect(page.getByLabel("주소", { exact: true })).toHaveValue("서울시 강남구 테헤란로 1");
+  const sender = page.getByLabel("담당자", { exact: true }).first();
+  await sender.fill("ADM");
+  await expect(page.getByRole("listbox", { name: "담당자 목록" }).getByRole("option")).toHaveText(["ADMIN"]);
+  await sender.press("ArrowDown");
+  await sender.press("Enter");
+  await expect(sender).toHaveValue("ADMIN");
+  await page.getByLabel("1행 Description").fill("스토리지 2TB");
+  await page.getByRole("option", { name: /E2E-PN-001/ }).click();
+  await expect(page.getByLabel("1행 SKU")).toHaveValue("E2E-PN-001");
+
   // 너무 많은 줄은 위쪽 절반을 넘는다고 막는다
   for (let n = 0; n < 9; n++) await page.getByRole("button", { name: "+ 제품 추가" }).click();
   for (let n = 1; n <= 10; n++) await page.getByLabel(`${n}행 Description`).fill(`긴 품목 설명 ${n} `.repeat(4));
