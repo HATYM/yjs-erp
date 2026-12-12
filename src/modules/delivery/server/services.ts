@@ -15,7 +15,7 @@ function noteData(input: NoteInput) {
   delete (rest as Partial<NoteInput>).lines;
   return { ...rest, noteDate: toDbDate(noteDate) };
 }
-const snapshot = (tx: Tx, id: string) => tx.deliveryNote.findUnique({ where: { id }, include: { lines: { orderBy: { seq: "asc" }, select: { pn: true, description: true, quantity: true } } } });
+const snapshot = (tx: Tx, id: string) => tx.deliveryNote.findUnique({ where: { id }, include: { lines: { orderBy: { seq: "asc" }, select: { pn: true, description: true, remark: true, quantity: true } } } });
 
 /** 처음 보는 P/N 은 품목 목록에 '자동 등록' 으로 넣는다(원본과 같음) */
 async function autoRegister(tx: Tx, lines: NoteInput["lines"], ctx: Context) {
@@ -165,14 +165,14 @@ export async function uploadProducts(db: Db, bytes: Uint8Array, file: string, ct
 export async function readNoteLines(db: Db, bytes: Uint8Array) {
   const H = LINE_HEADERS;
   const rows = await readEither(bytes, [[H.pn, H.description, H.quantity]], MAX_LINES * 10, "작성 화면 납품품목의 '엑셀 양식'(SKU(P/N)·Description·수량 열)을 내려받아 입력하세요.");
-  const lines: { pn: string; description: string; quantity: string }[] = [];
+  const lines: { pn: string; description: string; remark: string; quantity: string }[] = [];
   const skipped: number[] = [];
   for (const r of rows) {
     const v = (k: keyof typeof H) => (r.values[H[k].replace(/\s+/g, "")] ?? "").trim();
     const pn = v("pn").slice(0, 200), description = v("description").slice(0, 2000), q = v("quantity").replace(/[,\s]/g, "") || "1";
     if (!pn && !description) continue;
     if (!/^\d{1,7}$/.test(q) || Number(q) < 1) { skipped.push(r.row); continue; }
-    lines.push({ pn, description, quantity: q });
+    lines.push({ pn, description, remark: v("remark").slice(0, 200), quantity: q });
   }
   if (!lines.length) throw new BusinessError("EMPTY", `불러올 품목이 없습니다. SKU(P/N) 또는 Description 을 채우고 수량은 1 이상 숫자로 쓰세요.${skipped.length ? ` 확인할 줄: ${skipped.slice(0, 10).join(", ")}` : ""}`, "file");
   if (lines.length > MAX_LINES) throw new BusinessError("TOO_MANY", `품목은 ${MAX_LINES}줄까지 올릴 수 있습니다(파일에 ${lines.length}줄). 나눠서 작성하세요.`, "file");

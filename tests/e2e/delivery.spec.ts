@@ -92,6 +92,22 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
   await page.getByLabel("직함").fill("주임");
   await expect(page.getByTestId("paper-lines")).toContainText("NEW-PN-002");
   await expect(page.getByTestId("cut-line")).toBeVisible();
+  // 비고/Serial Number, 미리보기 제목, 출력 옵션(용지 · 중앙 절취선 · 취급주의)
+  await page.getByLabel("2행 비고/Serial Number").fill("SN-E2E-9");
+  await expect(page.getByTestId("paper-lines")).toContainText("SN-E2E-9");
+  await expect(page.getByTestId("paper-zoom").getByRole("heading", { name: "납품확인서" })).toBeVisible();
+  const paperTitle = await page.getByTestId("paper-zoom").getByRole("heading", { name: "납품확인서" }).evaluate((e) => { const c = getComputedStyle(e); return [c.fontSize, c.fontWeight, c.textAlign, c.fontFamily.includes("Malgun")]; });
+  expect(paperTitle).toEqual(["18.6667px", "700", "center", true]);
+  await expect(page.getByRole("img", { name: "취급주의" })).toBeVisible();
+  await page.getByRole("checkbox", { name: "취급주의" }).uncheck();
+  await expect(page.getByRole("img", { name: "취급주의" })).toHaveCount(0);
+  await page.getByLabel("용지").selectOption("A5");
+  await expect(page.getByTestId("cut-line")).toHaveCount(0);
+  await expect(page.getByRole("checkbox", { name: "중앙 절취선" })).toBeDisabled();
+  await page.screenshot({ path: "test-results/delivery-a5.png", fullPage: true });
+  await page.getByLabel("용지").selectOption("A4");
+  await page.getByRole("checkbox", { name: "취급주의" }).check();
+  await expect(page.getByTestId("cut-line")).toBeVisible();
   await page.screenshot({ path: "test-results/delivery-editor.png", fullPage: true });
 
   await page.getByRole("button", { name: "납품확인서 등록" }).click();
@@ -109,8 +125,8 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
   const book = new ExcelJS.Workbook();
   await book.xlsx.readFile(await download.path());
   const ws = book.worksheets[0]!;
-  expect([ws.getCell("C15").value, ws.getCell("C16").value, ws.getCell("E8").value, ws.getCell("F9").value, ws.getCell("G9").value, ws.getCell("C12").value])
-    .toEqual(["가람대학교 정보전산원", "홍길동 주임", "E2E-PN-001", "새 품목 설치비", 2, "택배"]);
+  expect([ws.getCell("C15").value, ws.getCell("C16").value, ws.getCell("E8").value, ws.getCell("F9").value, ws.getCell("G9").value, ws.getCell("H9").value, ws.getCell("C12").value, ws.getCell("C2").value])
+    .toEqual(["가람대학교 정보전산원", "홍길동 주임", "E2E-PN-001", "새 품목 설치비", "SN-E2E-9", 2, "택배", "납품확인서"]);
   expect(ws.getImages()).toHaveLength(1);
 
   // 수정
@@ -203,14 +219,15 @@ test("납품확인서 권한: 조회는 이력만, 영업은 작성만, 삭제�
   const lbook = new ExcelJS.Workbook();
   await lbook.xlsx.readFile(await ltpl.path());
   const lws = lbook.worksheets[0]!;
-  expect((lws.getRow(3).values as unknown[]).filter(Boolean)).toEqual(["SKU(P/N)", "Description", "수량"]);
-  lws.getRow(4).values = ["E2E-PN-001", "", "5"];
-  lws.getRow(5).values = ["", "엑셀로 올린 품목", ""];
+  expect((lws.getRow(3).values as unknown[]).filter(Boolean)).toEqual(["SKU(P/N)", "Description", "비고/Serial Number", "수량"]);
+  lws.getRow(4).values = ["E2E-PN-001", "", "SN-XL-1", "5"];
+  lws.getRow(5).values = ["", "엑셀로 올린 품목", "", ""];
   const [lchooser] = await Promise.all([sales.waitForEvent("filechooser"), sales.getByRole("button", { name: "납품품목 엑셀 업로드" }).click()]);
   await lchooser.setFiles({ name: "lines.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(await lbook.xlsx.writeBuffer()) });
   await expect(sales.getByRole("status").filter({ hasText: "불러왔습니다" })).toContainText("2개 품목을 불러왔습니다.");
   await expect(sales.getByLabel("1행 Description")).toHaveValue("E2E 테스트 스토리지 2TB");
   await expect(sales.getByLabel("1행 수량")).toHaveValue("5");
+  await expect(sales.getByLabel("1행 비고/Serial Number")).toHaveValue("SN-XL-1");
   await expect(sales.getByLabel("2행 Description")).toHaveValue("엑셀로 올린 품목");
   await sales.screenshot({ path: "test-results/delivery-lines.png" });
 

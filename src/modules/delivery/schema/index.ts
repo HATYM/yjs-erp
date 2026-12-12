@@ -8,6 +8,7 @@ const required = (label: string, max = 2000) => str(max).min(1, `${label}을(를
 export const lineSchema = z.object({
   pn: str(200).default(""),
   description: str().default(""),
+  remark: str(200).default(""),
   quantity: z.coerce.number({ error: "수량은 숫자로 입력하세요." }).int("수량은 정수로 입력하세요.").min(1, "수량은 1 이상으로 입력하세요.").max(1_000_000),
 }).refine((l) => l.pn || l.description, { message: "SKU 또는 Description 을 입력하세요.", path: ["pn"] });
 
@@ -26,6 +27,8 @@ export const noteFields = {
   receiverTitle: str(100).default(""),
   receiverPhone: str(50).default(""),
   cutLine: z.boolean().default(true),
+  paperSize: z.enum(["A4", "A5"]).default("A4"),
+  caution: z.boolean().default(true),
   lines: z.array(lineSchema).min(1, "제품을 한 줄 이상 입력하세요.").max(MAX_LINES, `제품은 ${MAX_LINES}줄까지 입력할 수 있습니다.`),
 };
 export const createNoteSchema = z.object(noteFields);

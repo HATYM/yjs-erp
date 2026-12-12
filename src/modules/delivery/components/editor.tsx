@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
-import { DEFAULT_SENDER, METHODS, type EditorNote } from "../lib";
+import { DEFAULT_SENDER, METHODS, PAPER_SIZES, type EditorNote, type PaperSize } from "../lib";
 import { MAX_PRODUCT_UPLOAD } from "../schema";
 import { createNoteAction, readNoteLinesAction, searchContactsAction, searchProductsAction, updateNoteAction } from "../server/actions";
 import { readBase64 } from "./products-admin";
@@ -14,24 +14,25 @@ import { AddressSearch } from "./address-search";
 import { Suggest } from "./suggest";
 
 type Sender = { name: string; phone: string };
-type Line = { key: number; pn: string; description: string; quantity: string };
+type Line = { key: number; pn: string; description: string; remark: string; quantity: string };
 
 const input = "w-full rounded-sm border border-line bg-surface px-2.5 py-1.5 text-[13.5px] text-ink aria-invalid:border-danger";
 const label = "mt-2 mb-1 block text-xs font-medium text-muted";
 const h2 = "mt-5 mb-2.5 border-b border-line pb-2 text-[15px] font-bold first:mt-0";
 let keySeq = 0;
-const blankLine = (): Line => ({ key: ++keySeq, pn: "", description: "", quantity: "1" });
+const blankLine = (): Line => ({ key: ++keySeq, pn: "", description: "", remark: "", quantity: "1" });
 
 /** 품목 자동완성(원본: 입력 180ms 뒤 검색, P/N·Description 어느 칸에서든). 고르면 두 칸을 함께 채운다 */
 function ProductInputs({ line, onChange, onRemove, n }: { line: Line; onChange: (l: Line) => void; onRemove: () => void; n: number }) {
   const find = async (q: string) => { const r = await searchProductsAction({ q }); return r.ok ? r.data : []; };
   return (
-    <div className="my-1 grid grid-cols-[1fr_2fr_65px_34px] gap-1">
+    <div className="my-1 grid grid-cols-[1fr_1.6fr_1fr_60px_34px] gap-1">
       {(["pn", "description"] as const).map((k) => (
         <Suggest key={k} ariaLabel={`${n}행 ${k === "pn" ? "SKU" : "Description"}`} className={input} value={line[k]} listLabel="품목 검색 결과"
           onChange={(v) => onChange({ ...line, [k]: v })} find={find} onPick={(p) => onChange({ ...line, pn: p.pn, description: p.description })}
           render={(p) => `${p.pn} | ${p.description}`} />
       ))}
+      <input aria-label={`${n}행 비고/Serial Number`} className={input} value={line.remark} onChange={(e) => onChange({ ...line, remark: e.target.value })} />
       <input aria-label={`${n}행 수량`} type="number" min={1} className={input} value={line.quantity} onChange={(e) => onChange({ ...line, quantity: e.target.value })} />
       <Button size="sm" aria-label={`${n}행 삭제`} onClick={onRemove}>×</Button>
     </div>
@@ -123,8 +124,8 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
     const body = {
       noteDate: d.noteDate, companyMode: d.companyMode, senderCompany: d.senderCompany, senderAddress: d.senderAddress, senderName: d.senderName,
       senderPhone: d.senderPhone, method: d.method, boxCount: d.boxCount, destAddress: d.destAddress, receiverCompany: d.receiverCompany,
-      receiverName: d.receiverName, receiverTitle: d.receiverTitle, receiverPhone: d.receiverPhone, cutLine: d.cutLine,
-      lines: lines.filter((l) => l.pn.trim() || l.description.trim()).map(({ pn, description, quantity }) => ({ pn, description, quantity })),
+      receiverName: d.receiverName, receiverTitle: d.receiverTitle, receiverPhone: d.receiverPhone, cutLine: d.cutLine, paperSize: d.paperSize, caution: d.caution,
+      lines: lines.filter((l) => l.pn.trim() || l.description.trim()).map(({ pn, description, remark, quantity }) => ({ pn, description, remark, quantity })),
       ...(editing && { id: initial.id, version: initial.version }),
     };
     void save.run(body);
@@ -159,12 +160,33 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
 
   return (
     <div className="flex flex-wrap items-start gap-5">
-      <style>{"@media print{@page{size:A4 portrait;margin:0}body *{visibility:hidden!important}[data-print-paper],[data-print-paper] *{visibility:visible!important}[data-print-paper]{position:fixed!important;left:0;top:0}}"}</style>
+      <style>{`@media print{@page{size:${d.paperSize === "A5" ? "A5 landscape" : "A4 portrait"};margin:0}body *{visibility:hidden!important}[data-print-paper],[data-print-paper] *{visibility:visible!important}[data-print-paper]{position:fixed!important;left:0;top:0}}`}</style>
       <fieldset disabled={readOnly || !canWrite} className="max-w-[650px] min-w-[320px] flex-1 rounded-[12px] border border-line bg-surface p-5 print:hidden">
         {readOnly && <p className="mb-3 rounded-md bg-sunk px-3 py-2 text-[13px]">저장된 납품확인서를 보는 중입니다. 고치려면 이력에서 <b>수정</b>을 누르세요.</p>}
         {editing && <p className="mb-3 font-bold text-ar" role="status">기존 이력 수정 중</p>}
         <h2 className={h2}>01 보내는 곳</h2>
         {field("noteDate", "납품일자", "date")}
+        <label className={label} htmlFor="f-staff">담당자</label>
+        <select id="f-staff" className={input} value={senderPick} aria-invalid={!!err.senderName}
+          onChange={(e) => { const s = senders.find((x) => x.name === e.target.value); setManualSender(e.target.value === "manual"); set(s ? { senderName: s.name, senderPhone: s.phone } : { senderName: "", senderPhone: "" }); }}>
+          <option value="">담당자 선택</option>
+          {senders.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
+          <option value="manual">직접입력</option>
+        </select>
+        {senders.length === 0 && <p className="mt-1 text-xs text-danger">등록된 보내는 담당자가 없습니다. <Link className="underline" href="/delivery/contacts">거래처 관리 › 보내는 담당자</Link>에서 직원 이름·연락처를 추가하세요.</p>}
+        {senderPick === "manual" && d.companyMode === "manual" && (
+          // 회사명·담당자 모두 직접입력: 담당자 이름으로 거래처 DB를 찾아 회사명·회사 주소·연락처를 함께 채운다
+          <div>
+            <label className={label} htmlFor="f-senderName">담당자명 직접입력</label>
+            <Suggest<Contact> id="f-senderName" className={input} value={d.senderName} invalid={!!err.senderName} listLabel="거래처"
+              onChange={(v) => set({ senderName: v })} find={(q) => findContacts(q)} render={contactText}
+              onPick={(c) => set({ senderName: c.name, senderPhone: c.phone, senderCompany: c.company, senderAddress: c.address })} />
+            <p className="mt-1 text-xs text-muted">입력하면 거래처 DB에서 찾아 회사명·회사 주소·연락처를 불러옵니다.</p>
+            {err.senderName && <p className="text-[12.5px] text-danger">{err.senderName}</p>}
+          </div>
+        )}
+        {senderPick === "manual" && d.companyMode !== "manual" && field("senderName", "담당자명 직접입력")}
+        {err.senderName && senderPick !== "manual" && <p className="text-[12.5px] text-danger">{err.senderName}</p>}
         <label className={label} htmlFor="f-companyMode">회사명</label>
         <select id="f-companyMode" className={input} value={d.companyMode}
           onChange={(e) => set(e.target.value === "manual" ? { companyMode: "manual", senderCompany: "", senderAddress: "" } : { companyMode: "default", senderCompany: DEFAULT_SENDER.company, senderAddress: DEFAULT_SENDER.address })}>
@@ -188,33 +210,12 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
         </div>
         {d.companyMode === "default" && <p className="mt-1 text-xs text-muted">회사명에서 직접입력을 고르면 주소를 입력할 수 있습니다.</p>}
         {err.senderAddress && <p className="text-[12.5px] text-danger">{err.senderAddress}</p>}
-        <label className={label} htmlFor="f-staff">담당자</label>
-        <select id="f-staff" className={input} value={senderPick} aria-invalid={!!err.senderName}
-          onChange={(e) => { const s = senders.find((x) => x.name === e.target.value); setManualSender(e.target.value === "manual"); set(s ? { senderName: s.name, senderPhone: s.phone } : { senderName: "", senderPhone: "" }); }}>
-          <option value="">담당자 선택</option>
-          {senders.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
-          <option value="manual">직접입력</option>
-        </select>
-        {senders.length === 0 && <p className="mt-1 text-xs text-danger">등록된 보내는 담당자가 없습니다. <Link className="underline" href="/delivery/contacts">거래처 관리 › 보내는 담당자</Link>에서 직원 이름·연락처를 추가하세요.</p>}
-        {senderPick === "manual" && d.companyMode === "manual" && (
-          // 회사명·담당자 모두 직접입력: 담당자 이름으로 거래처 DB를 찾아 회사명·회사 주소·연락처를 함께 채운다
-          <div>
-            <label className={label} htmlFor="f-senderName">담당자명 직접입력</label>
-            <Suggest<Contact> id="f-senderName" className={input} value={d.senderName} invalid={!!err.senderName} listLabel="거래처"
-              onChange={(v) => set({ senderName: v })} find={(q) => findContacts(q)} render={contactText}
-              onPick={(c) => set({ senderName: c.name, senderPhone: c.phone, senderCompany: c.company, senderAddress: c.address })} />
-            <p className="mt-1 text-xs text-muted">입력하면 거래처 DB에서 찾아 회사명·회사 주소·연락처를 불러옵니다.</p>
-            {err.senderName && <p className="text-[12.5px] text-danger">{err.senderName}</p>}
-          </div>
-        )}
-        {senderPick === "manual" && d.companyMode !== "manual" && field("senderName", "담당자명 직접입력")}
-        {err.senderName && senderPick !== "manual" && <p className="text-[12.5px] text-danger">{err.senderName}</p>}
         {field("senderPhone", "연락처")}
         <Button size="sm" className="mt-2" onClick={() => set({ companyMode: "default", senderCompany: DEFAULT_SENDER.company, senderAddress: DEFAULT_SENDER.address })}>회사 기본값 복원</Button>
 
         <h2 className={h2}>02 납품품목</h2>
         {canWrite && !readOnly && <LineUpload onLoad={(ls) => setLines((cur) => [...cur.filter((x) => x.pn.trim() || x.description.trim()), ...ls.map((l) => ({ ...l, key: ++keySeq }))])} />}
-        <div className="grid grid-cols-[1fr_2fr_65px_34px] gap-1 text-xs text-muted"><span>SKU (P/N)</span><span>Description</span><span>수량</span></div>
+        <div className="grid grid-cols-[1fr_1.6fr_1fr_60px_34px] gap-1 text-xs text-muted"><span>SKU (P/N)</span><span>Description</span><span>비고/Serial Number</span><span>수량</span></div>
         {lines.map((l, i) => (
           <ProductInputs key={l.key} n={i + 1} line={l} onChange={(nl) => setLines((ls) => ls.map((x) => (x.key === l.key ? nl : x)))}
             onRemove={() => setLines((ls) => (ls.length > 1 ? ls.filter((x) => x.key !== l.key) : [blankLine()]))} />
@@ -245,7 +246,16 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
         {field("receiverPhone", "연락처")}
 
         <h2 className={h2}>05 출력</h2>
-        <label className="flex items-center gap-2 text-[13px]"><input type="checkbox" checked={d.cutLine} onChange={(e) => set({ cutLine: e.target.checked })} />중앙 절취선 표시</label>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px]">
+          <label className="flex items-center gap-2">용지
+            <select aria-label="용지" className={cn(input, "w-auto py-1")} value={d.paperSize} onChange={(e) => set({ paperSize: e.target.value as PaperSize })}>
+              {PAPER_SIZES.map((p) => <option key={p} value={p}>{p}</option>)}
+            </select>
+          </label>
+          <label className={cn("flex items-center gap-2", d.paperSize === "A5" && "opacity-50")}><input type="checkbox" checked={d.cutLine && d.paperSize !== "A5"} disabled={d.paperSize === "A5"} onChange={(e) => set({ cutLine: e.target.checked })} />중앙 절취선</label>
+          <label className="flex items-center gap-2"><input type="checkbox" checked={d.caution} onChange={(e) => set({ caution: e.target.checked })} />취급주의</label>
+        </div>
+        <p className="mt-1 text-xs text-muted">{d.paperSize === "A5" ? "A5 가로 용지 한 장에 인쇄합니다(절취선 없음)." : "A4 세로 용지 위쪽 절반에 인쇄합니다."}</p>
         <p role="alert" className="mt-2 min-h-[1.2em] text-[12.5px] text-danger">{warning || (save.error && !Object.keys(err).length ? save.error.message : save.error ? "입력 내용을 확인하세요. 빨간 글씨로 표시한 칸을 고치세요." : "")}</p>
         <div className="flex flex-wrap gap-2">
           {canWrite && !readOnly && <Button variant="primary" disabled={save.busy} onClick={register}>{save.busy ? "저장 중…" : editing ? "수정 완료" : "납품확인서 등록"}</Button>}
@@ -259,7 +269,7 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
         </div>
       )}
       <section ref={view} className="min-w-[320px] flex-1">
-        <h2 className="mb-2.5 text-[15px] font-bold print:hidden">A4 인쇄 미리보기</h2>
+        <h2 className="mb-2.5 text-[15px] font-bold print:hidden">{d.paperSize} 인쇄 미리보기</h2>
         <div className={cn("w-fit print:![zoom:1]", warning && "outline-2 outline-danger")} style={{ zoom }} data-testid="paper-zoom"><Paper ref={half} d={paper} /></div>
       </section>
     </div>

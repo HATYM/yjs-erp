@@ -85,9 +85,9 @@ describe("납품확인서", () => {
 
   it("납품품목 엑셀 읽기: 저장하지 않고 칸을 채움, P/N 만 있으면 품목 DB 의 Description, 수량 빈칸은 1", async () => {
     await addProduct(app, { pn: "AB-1", description: "에이비 장비" }, ctx);
-    const file = await toXlsx({ ...lineTemplate("2026-12-12"), blankRows: 0, rows: [["ab-1", "", ""], ["", "설명만", "1,200"], ["X", "Y", "0"], ["", "", ""], ["Q", "", "3"]] });
+    const file = await toXlsx({ ...lineTemplate("2026-12-12"), blankRows: 0, rows: [["ab-1", "", "", ""], ["", "설명만", "SN-1", "1,200"], ["X", "Y", "", "0"], ["", "", "", ""], ["Q", "", "", "3"]] });
     expect(await readNoteLines(app, file)).toEqual({
-      lines: [{ pn: "ab-1", description: "에이비 장비", quantity: "1" }, { pn: "", description: "설명만", quantity: "1200" }, { pn: "Q", description: "", quantity: "3" }],
+      lines: [{ pn: "ab-1", description: "에이비 장비", remark: "", quantity: "1" }, { pn: "", description: "설명만", remark: "SN-1", quantity: "1200" }, { pn: "Q", description: "", remark: "", quantity: "3" }],
       skipped: 1, skippedRows: [6],
     });
     expect(await owner.deliveryNote.count()).toBe(0);
@@ -127,13 +127,24 @@ describe("납품확인서", () => {
     expect((await getNote(app, id))!.lines[0]!.pn).toBe("NEW-1");
   });
 
-  it("원본 엑셀 양식에 채운다(로고 유지, 3줄까지)", async () => {
-    const { id } = await createNote(app, note({ lines: [{ pn: "A", description: "가", quantity: "1" }, { pn: "B", description: "나", quantity: "2" }] }), ctx);
+  it("원본 엑셀 양식에 채운다(제목·비고/Serial Number 열, 취급주의 이미지, 용지, 3줄까지)", async () => {
+    const { id } = await createNote(app, note({ lines: [{ pn: "A", description: "가", quantity: "1" }, { pn: "B", description: "나", remark: "SN-77", quantity: "2" }] }), ctx);
+    const saved = (await getNote(app, id))!;
+    expect(saved).toMatchObject({ paperSize: "A4", caution: true, lines: [{ remark: "" }, { remark: "SN-77" }] });
     const book = new ExcelJS.Workbook();
-    await book.xlsx.load(Buffer.from(await noteXlsx((await getNote(app, id))!)) as unknown as ArrayBuffer);
+    await book.xlsx.load(Buffer.from(await noteXlsx(saved)) as unknown as ArrayBuffer);
     const ws = book.worksheets[0]!;
-    expect([ws.getCell("C5").value, ws.getCell("E9").value, ws.getCell("G9").value, ws.getCell("E10").value, ws.getCell("F12").value]).toEqual(["주식회사 용진솔루션  하태영", "B", 2, "", 1]);
-    expect(ws.getImages()).toHaveLength(1);
+    expect([ws.getCell("C2").value, ws.getCell("G7").value, ws.getCell("H7").value]).toEqual(["납품확인서", "비고/Serial Number", "수량"]);
+    expect([ws.getCell("C5").value, ws.getCell("E9").value, ws.getCell("G9").value, ws.getCell("H9").value, ws.getCell("E10").value, ws.getCell("F12").value]).toEqual(["주식회사 용진솔루션  하태영", "B", "SN-77", 2, "", 1]);
+    expect([ws.getImages().length, ws.pageSetup.paperSize, ws.pageSetup.orientation]).toEqual([1, 9, "portrait"]);
+    // A5·취급주의 끄기: 저장하고 다시 불러와도 유지, 엑셀은 A5 가로·이미지 없음
+    await updateNote(app, { ...note({ paperSize: "A5", caution: false, lines: saved.lines.map((l) => ({ ...l, quantity: String(l.quantity) })) }), id, version: saved.version }, ctx);
+    const a5 = (await getNote(app, id))!;
+    expect(a5).toMatchObject({ paperSize: "A5", caution: false });
+    const book5 = new ExcelJS.Workbook();
+    await book5.xlsx.load(Buffer.from(await noteXlsx(a5)) as unknown as ArrayBuffer);
+    const ws5 = book5.worksheets[0]!;
+    expect([ws5.getImages().length, ws5.pageSetup.paperSize, ws5.pageSetup.orientation]).toEqual([0, 11, "landscape"]);
     const many = (await getNote(app, id))!;
     await expect(noteXlsx({ ...many, lines: [...many.lines, ...many.lines] })).rejects.toThrow(/3줄/);
   });

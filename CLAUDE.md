@@ -58,7 +58,7 @@ npm run check        # 타입 + 린트
 - 색은 테마 토큰만 쓴다: 미수채권 `--ar`, 미지급금 `--ap`, 연체 `--danger`, 완료 `--ok`.
 - UI 문구는 한국어. 오류에는 원인과 해결 방법을 함께 쓴다. 금액은 `MoneyCell`(오른쪽 정렬, tabular-nums).
 - `.env`와 실제 거래 데이터는 커밋하지 않는다.
-- 납품확인서(`modules/delivery`)는 NAS 납품확인서 시스템(192.168.50.10:8002, Flask)을 옮긴 것. 화면 배치·엑셀 양식(`io/template-data.ts`, 제품 3줄)은 원본과 같게 유지한다. 보내는 담당자 콤보박스는 `DeliverySender`(거래처 관리 화면에서 관리)에서 만들고 코드에 직원 이름·연락처를 넣지 않는다. 받는 곳·보내는 곳 불러오기는 `DeliveryContact`(거래처 DB, ERP `Partner` 와 별개, 등록 시 받는 곳 자동 추가). 기존 데이터는 `npm run delivery:import`(DEPLOY.md), `delivery.db` 는 저장소에 넣지 않는다.
+- 납품확인서(`modules/delivery`)는 NAS 납품확인서 시스템(192.168.50.10:8002, Flask)을 옮긴 것. 화면 배치·엑셀 양식(`io/template-data.ts`, 제품 3줄)은 원본을 따르되, 사용자 요청으로 제목·비고/Serial Number 열(`excel.ts` 의 `addRemarkColumn`)과 출력 옵션(용지 A4/A5, 중앙 절취선, 취급주의 이미지, 전표에 저장)을 더했다. 보내는 담당자 콤보박스는 `DeliverySender`(거래처 관리 화면에서 관리)에서 만들고 코드에 직원 이름·연락처를 넣지 않는다. 받는 곳·보내는 곳 불러오기는 `DeliveryContact`(거래처 DB, ERP `Partner` 와 별개, 등록 시 받는 곳 자동 추가). 기존 데이터는 `npm run delivery:import`(DEPLOY.md), `delivery.db` 는 저장소에 넣지 않는다.
 - 납품 이력은 soft delete, 품목(`Product`)은 실제 삭제(납품확인서는 품목명을 복사해 저장). P/N 유일성은 `lower(btrim(pn))` 함수 인덱스.
 
 ## 작업 방식

@@ -189,7 +189,7 @@ powershell -STA -ExecutionPolicy Bypass -File scripts/setup-production.ps1 -Ref 
 
 NAS 납품확인서 시스템(`\\192.168.50.10\delivery doc`)의 납품 이력과 품목 리스트를 옮긴다. 원본 계정·작업 로그는 옮기지 않는다.
 
-1. 위 '업데이트 배포'로 마이그레이션 `00000000000008_delivery_note`, `00000000000009_delivery_contact` 를 먼저 적용한다.
+1. 위 '업데이트 배포'로 마이그레이션 `00000000000008_delivery_note`, `00000000000009_delivery_contact`, `00000000000010_delivery_print_options` 를 먼저 적용한다.
 2. NAS 의 `data\delivery.db` 를 저장소 **밖**(예: 바탕화면)에 복사한다. 실제 거래 데이터이므로 저장소에 넣지 않는다.
 3. 운영 마이그레이션 접속 정보(`.env.deploy` 의 owner 접속 주소, 인증서 포함)를 `MIGRATE_DATABASE_URL` 로 두고 실행한다.
    `npm run delivery:import -- "<복사한 delivery.db>" <관리자 이메일>`

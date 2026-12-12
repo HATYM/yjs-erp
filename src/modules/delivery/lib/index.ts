@@ -58,10 +58,14 @@ export const senderLine = (n: { senderCompany: string; senderName: string; sende
 /** 엑셀·인쇄 파일 이름: 2026-12-11 납품확인서 받는회사 */
 export const noteFileName = (noteDate: string, receiver: string) => `${noteDate} 납품확인서 ${receiver}`.replace(/[\\/:*?"<>|]/g, "_");
 
+export const PAPER_SIZES = ["A4", "A5"] as const;
+export type PaperSize = (typeof PAPER_SIZES)[number];
+
 export type PaperData = {
   noteDate: string; senderCompany: string; senderAddress: string; senderName: string; senderPhone: string; method: string; boxCount: string;
   destAddress: string; receiverCompany: string; receiverName: string; receiverTitle: string; receiverPhone: string; cutLine: boolean;
-  lines: { pn: string; description: string; quantity: string }[];
+  paperSize: PaperSize; caution: boolean;
+  lines: { pn: string; description: string; remark: string; quantity: string }[];
 };
 /** 작성 화면 상태(숫자도 입력 중인 문자열로 둔다) */
 export type EditorNote = PaperData & { id?: string; version?: number; companyMode: "default" | "manual" };
@@ -71,7 +75,8 @@ export function blankNote(today: string, me: { name: string; phone: string }): E
   return {
     noteDate: today, companyMode: "default", senderCompany: DEFAULT_SENDER.company, senderAddress: DEFAULT_SENDER.address,
     senderName: me.name, senderPhone: me.phone, method: METHODS[0], boxCount: "1",
-    destAddress: "", receiverCompany: "", receiverName: "", receiverTitle: "", receiverPhone: "", cutLine: true, lines: [{ pn: "", description: "", quantity: "1" }],
+    destAddress: "", receiverCompany: "", receiverName: "", receiverTitle: "", receiverPhone: "", cutLine: true, paperSize: "A4", caution: true,
+    lines: [{ pn: "", description: "", remark: "", quantity: "1" }],
   };
 }
 
@@ -89,6 +94,6 @@ export function formatPhone(v: string) {
 export const PHONE_RE = /^0\d{1,2}-\d{3,4}-\d{4}$/;
 export const PHONE_PREFIX = "010-";
 
-export const LINE_HEADERS = { pn: "SKU(P/N)", description: "Description", quantity: "수량" } as const;
+export const LINE_HEADERS = { pn: "SKU(P/N)", description: "Description", remark: "비고/Serial Number", quantity: "수량" } as const;
 export const CONTACT_HEADERS = { company: "회사명", address: "주소", name: "담당자", title: "직함", phone: "연락처" } as const;
 export const CONTACT_PAGE_SIZES = [50, 100, 200] as const;

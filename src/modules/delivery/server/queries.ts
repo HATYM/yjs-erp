@@ -1,7 +1,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import { fromDbDate } from "@/lib/clock";
 import type { Db } from "@/lib/db";
-import type { HistoryFilter } from "../lib";
+import type { HistoryFilter, PaperSize } from "../lib";
 
 const like = (v: string) => `%${v.toLowerCase().replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 const has = (col: Prisma.Sql, v: string) => Prisma.sql`lower(${col}) LIKE ${like(v)}`;
@@ -25,13 +25,13 @@ function where(f: HistoryFilter) {
   for (const t of f.q.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 10))
     c.push(Prisma.sql`lower(concat_ws(' ', n."noteDate"::text, n."senderCompany", n."senderAddress", n."senderName", n."senderPhone", n.method, n."boxCount"::text,
       n."destAddress", n."receiverCompany", n."receiverName", n."receiverTitle", n."receiverPhone",
-      (SELECT string_agg(concat_ws(' ', l.pn, l.description, l.quantity::text), ' ') FROM "DeliveryNoteLine" l WHERE l."noteId" = n.id))) LIKE ${like(t)}`);
+      (SELECT string_agg(concat_ws(' ', l.pn, l.description, l.remark, l.quantity::text), ' ') FROM "DeliveryNoteLine" l WHERE l."noteId" = n.id))) LIKE ${like(t)}`);
   return Prisma.join(c, " AND ");
 }
 
 export type NoteRow = {
   id: string; noteDate: string; senderName: string; receiverCompany: string; receiverName: string; receiverTitle: string;
-  method: string; boxCount: number; lines: { pn: string; description: string; quantity: number }[];
+  method: string; boxCount: number; lines: { pn: string; description: string; remark: string; quantity: number }[];
 };
 
 export async function listNotes(db: Db, f: HistoryFilter, highlight = "") {
@@ -46,7 +46,7 @@ export async function listNotes(db: Db, f: HistoryFilter, highlight = "") {
   // 방금 등록·수정한 건은 맨 위에 보인다(원본과 같음)
   const rows = await db.$queryRaw<(Omit<NoteRow, "lines"> & { lines: NoteRow["lines"] | null })[]>`
     SELECT n.id::text, n."noteDate"::text AS "noteDate", n."senderName", n."receiverCompany", n."receiverName", n."receiverTitle", n.method, n."boxCount",
-      (SELECT json_agg(json_build_object('pn', l.pn, 'description', l.description, 'quantity', l.quantity) ORDER BY l.seq) FROM "DeliveryNoteLine" l WHERE l."noteId" = n.id) AS lines
+      (SELECT json_agg(json_build_object('pn', l.pn, 'description', l.description, 'remark', l.remark, 'quantity', l.quantity) ORDER BY l.seq) FROM "DeliveryNoteLine" l WHERE l."noteId" = n.id) AS lines
     FROM "DeliveryNote" n WHERE ${w}
     ORDER BY (n.id::text = ${highlight}) DESC, n."noteDate" ${dir}, n."createdAt" ${dir}, n.id
     LIMIT ${f.size} OFFSET ${(page - 1) * f.size}`;
@@ -60,8 +60,8 @@ export async function getNote(db: Db, id: string) {
     id: n.id, version: n.version, noteDate: fromDbDate(n.noteDate), companyMode: n.companyMode as "default" | "manual",
     senderCompany: n.senderCompany, senderAddress: n.senderAddress, senderName: n.senderName, senderPhone: n.senderPhone,
     method: n.method, boxCount: n.boxCount, destAddress: n.destAddress, receiverCompany: n.receiverCompany,
-    receiverName: n.receiverName, receiverTitle: n.receiverTitle, receiverPhone: n.receiverPhone, cutLine: n.cutLine,
-    lines: n.lines.map((l) => ({ pn: l.pn, description: l.description, quantity: l.quantity })),
+    receiverName: n.receiverName, receiverTitle: n.receiverTitle, receiverPhone: n.receiverPhone, cutLine: n.cutLine, paperSize: (n.paperSize === "A5" ? "A5" : "A4") as PaperSize, caution: n.caution,
+    lines: n.lines.map((l) => ({ pn: l.pn, description: l.description, remark: l.remark, quantity: l.quantity })),
   };
 }
 export type Note = NonNullable<Awaited<ReturnType<typeof getNote>>>;

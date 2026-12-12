@@ -32,9 +32,9 @@ export default async function Page({ searchParams }: PageProps<"/delivery">) {
   const blank = blankNote(todayKst(), me);
   return (
     <>
-      <PageHead crumb="영업" title={editId ? "납품확인서 수정" : viewId ? "납품확인서 보기" : "납품확인서 입력"}
+      <PageHead sticky crumb="영업" title={editId ? "납품확인서 수정" : viewId ? "납품확인서 보기" : "납품확인서 입력"}
         action={<DeliveryTabs active="create" canWrite={canWrite} canManage={can(user.role, "product.manage")} />}>
-        A4 위쪽 절반에 인쇄됩니다. 등록하면 납품 이력에 저장되고 전 직원이 함께 봅니다.
+        A4 위쪽 절반 또는 A5 한 장에 인쇄됩니다. 등록하면 납품 이력에 저장되고 전 직원이 함께 봅니다.
       </PageHead>
       {canWrite && !viewId && (
         <details className="rounded-[12px] border border-line bg-surface print:hidden">

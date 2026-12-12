@@ -292,6 +292,8 @@ model DeliveryNote {
   receiverTitle   String             @default("")
   receiverPhone   String             @default("")
   cutLine         Boolean            @default(true)
+  paperSize       String             @default("A4")
+  caution         Boolean            @default(true)
   legacyId        Int?               @unique
   version         Int                @default(1)
   createdBy       String             @db.Uuid
@@ -313,6 +315,7 @@ model DeliveryNoteLine {
   pn          String       @default("")
   description String       @default("")
   quantity    Int
+  remark      String       @default("")
   note        DeliveryNote @relation(fields: [noteId], references: [id], onDelete: Restrict)
 
   @@unique([noteId, seq])
