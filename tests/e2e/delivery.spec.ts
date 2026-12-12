@@ -29,6 +29,16 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
     await senderForm.getByRole("button", { name: "추가" }).click();
     await expect(admin.getByTestId("senders")).toContainText(name!);
   }
+  // 주소 검색: 승인키(JUSO_KEY)가 없으면 원인과 해결 방법을 보여 주고 직접 입력할 수 있다
+  await admin.getByRole("button", { name: "주소 검색" }).click();
+  const dlg = admin.getByRole("dialog", { name: "주소 검색" });
+  await expect(dlg.getByText("이렇게 검색해보세요!")).toBeVisible();
+  await dlg.getByLabel("주소 검색어").fill("정자일로 95");
+  await dlg.getByRole("button", { name: "검색" }).click();
+  await expect(dlg.getByRole("alert")).toContainText("JUSO_KEY");
+  await admin.screenshot({ path: "test-results/delivery-address.png" });
+  await dlg.getByRole("button", { name: "닫기" }).click();
+  await expect(dlg).toHaveCount(0);
   const [ctpl] = await Promise.all([admin.waitForEvent("download"), admin.getByRole("link", { name: "엑셀 양식" }).click()]);
   expect(ctpl.suggestedFilename()).toMatch(/^거래처등록양식_/);
   const cbook = new ExcelJS.Workbook();

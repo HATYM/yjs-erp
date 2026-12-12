@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
+import { AddressSearch } from "./address-search";
 import { addContactAction, addSenderAction, deleteContactsAction, deleteSenderAction, updateContactAction, updateSenderAction } from "../server/actions";
 
 type Contact = { id: string; company: string; address: string; name: string; title: string; phone: string; source: string; updated: string };
@@ -17,12 +18,16 @@ const withEdit = (base: string, key: string, id: string) => `${base}${base.inclu
 export function ContactForm({ item, cancelHref }: { item: Contact | null; cancelHref: string }) {
   const router = useRouter();
   const [key, setKey] = useState(0);
-  const save = useAction(item ? updateContactAction : addContactAction, () => { setKey((k) => k + 1); router.push(cancelHref); router.refresh(); });
+  const [address, setAddress] = useState(item?.address ?? "");
+  const save = useAction(item ? updateContactAction : addContactAction, () => { setKey((k) => k + 1); setAddress(""); router.push(cancelHref); router.refresh(); });
   return (
     <form key={`${item?.id ?? "new"}-${key}`} noValidate className="flex flex-wrap items-start gap-2 px-[18px] py-3" aria-label="거래처 입력"
       onSubmit={(e) => { e.preventDefault(); void save.run({ ...Object.fromEntries(new FormData(e.currentTarget)), ...(item && { id: item.id }) }); }}>
       <Field label="회사명" name="company" defaultValue={item?.company} error={save.fields.company} className="w-[220px]" />
-      <Field label="주소" name="address" defaultValue={item?.address} error={save.fields.address} className="min-w-[260px] flex-1" />
+      <div className="flex min-w-[300px] flex-1 items-end gap-1.5">
+        <Field label="주소" name="address" value={address} onChange={(e) => setAddress(e.target.value)} error={save.fields.address} className="flex-1" />
+        <AddressSearch onPick={setAddress} />
+      </div>
       <Field label="담당자" name="name" defaultValue={item?.name} error={save.fields.name} className="w-[120px]" />
       <Field label="직함" name="title" defaultValue={item?.title} error={save.fields.title} className="w-[100px]" />
       <Field label="연락처" name="phone" defaultValue={item?.phone} error={save.fields.phone} className="w-[150px]" />

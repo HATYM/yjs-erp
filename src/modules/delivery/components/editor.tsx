@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { DEFAULT_SENDER, METHODS, type EditorNote } from "../lib";
 import { createNoteAction, searchContactsAction, searchProductsAction, updateNoteAction } from "../server/actions";
 import { Paper } from "./paper";
+import { AddressSearch } from "./address-search";
 import { Suggest } from "./suggest";
 
 type Sender = { name: string; phone: string };
@@ -178,8 +179,11 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
           </div>
         )}
         <label className={label} htmlFor="f-senderAddress">회사 주소</label>
-        <input id="f-senderAddress" className={cn(input, d.companyMode === "default" && "bg-sunk text-muted")} readOnly={d.companyMode === "default"} aria-invalid={!!err.senderAddress}
-          value={d.senderAddress} onChange={(e) => set({ senderAddress: e.target.value })} />
+        <div className="flex gap-1.5">
+          <input id="f-senderAddress" className={cn(input, d.companyMode === "default" && "bg-sunk text-muted")} readOnly={d.companyMode === "default"} aria-invalid={!!err.senderAddress}
+            value={d.senderAddress} onChange={(e) => set({ senderAddress: e.target.value })} />
+          {d.companyMode === "manual" && !readOnly && <AddressSearch onPick={(a) => set({ senderAddress: a })} />}
+        </div>
         {d.companyMode === "default" && <p className="mt-1 text-xs text-muted">회사명에서 직접입력을 고르면 주소를 입력할 수 있습니다.</p>}
         {err.senderAddress && <p className="text-[12.5px] text-danger">{err.senderAddress}</p>}
         <label className={label} htmlFor="f-staff">담당자</label>
@@ -213,7 +217,14 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
 
         <h2 className={h2}>04 받는 곳</h2>
         {canWrite && !readOnly && <RecipientSearch onPick={pickRecipient} />}
-        {field("destAddress", "주소")}
+        <div>
+          <label className={label} htmlFor="f-destAddress">주소</label>
+          <div className="flex gap-1.5">
+            <input id="f-destAddress" className={input} aria-invalid={!!err.destAddress} value={d.destAddress} onChange={(e) => set({ destAddress: e.target.value })} />
+            {canWrite && !readOnly && <AddressSearch onPick={(a) => set({ destAddress: a })} />}
+          </div>
+          {err.destAddress && <p className="text-[12.5px] text-danger">{err.destAddress}</p>}
+        </div>
         {recipientField("receiverCompany", "회사명")}
         {recipientField("receiverName", "담당자")}
         {field("receiverTitle", "직함")}

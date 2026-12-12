@@ -156,6 +156,17 @@ WHERE r.rolname IN ('anon', 'authenticated', 'service_role')
 node scripts/push-vercel-env.mjs <프로젝트> <팀> https://<접속 주소> .env.vault
 ```
 
+## 주소 검색 승인키 (선택)
+
+납품확인서·거래처 관리의 **주소 검색** 버튼은 행정안전부 도로명주소 검색 API 를 씁니다. 키가 없으면 버튼을 눌렀을 때 설정 안내가 나오고, 주소는 직접 입력할 수 있습니다.
+
+1. https://business.juso.go.kr 에 담당자가 직접 가입·로그인합니다.
+2. **API 신청 › 검색API** 에서 신청합니다. 시스템 개발 상태는 **운영**, 활용 URL 은 `https://yjs-erp.vercel.app` (접속 주소가 다르면 그 주소)을 넣습니다.
+3. 발급된 승인키를 Vercel 프로젝트 **Settings › Environment Variables** 에 `JUSO_KEY` 로 넣고(Production), **Redeploy** 합니다.
+4. 거래처 관리에서 주소 검색 → "정자일로 95" 를 검색해 결과가 나오는지 확인합니다.
+
+승인키는 서버에서만 쓰고 브라우저로 보내지 않습니다. 저장소·대화에 붙여 넣지 마세요. 개발 PC 에서 시험하려면 `.env` 에 `JUSO_KEY=` 를 넣습니다.
+
 ## 관리자 임시 비밀번호 재발급
 
 관리자 비밀번호를 잊었거나 임시 비밀번호를 놓쳤을 때, DB 비밀번호와 관리자 이메일만 넣어 새 임시 비밀번호를 받습니다. 사이트 설정은 바뀌지 않습니다.

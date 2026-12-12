@@ -3,6 +3,7 @@ import { z } from "zod";
 import { authorizedAction } from "@/lib/action";
 import { getDb } from "@/lib/db";
 import { contactSchema, createNoteSchema, deleteContactsSchema, deleteProductsSchema, noteIdSchema, productSchema, senderIdSchema, senderSchema, updateContactSchema, updateNoteSchema, updateProductSchema, updateSenderSchema, uploadProductsSchema } from "../schema";
+import { searchAddress } from "./address";
 import { searchContacts, searchProducts } from "./queries";
 import { addContact, addProduct, addSender, createNote, deleteContacts, deleteNote, deleteProducts, deleteSender, updateContact, updateNote, updateProduct, updateSender, uploadContacts, uploadProducts } from "./services";
 
@@ -44,3 +45,7 @@ export async function uploadContactsAction(raw: unknown) { return uploadC(raw); 
 export async function addSenderAction(raw: unknown) { return addS(raw); }
 export async function updateSenderAction(raw: unknown) { return updateS(raw); }
 export async function deleteSenderAction(raw: unknown) { return deleteS(raw); }
+
+const addressQuery = z.object({ q: z.string().max(200), page: z.number().int().min(1).max(100).default(1) });
+const address = authorizedAction("delivery.write", addressQuery, (i) => searchAddress(i.q, i.page));
+export async function searchAddressAction(raw: unknown) { return address(raw); }
