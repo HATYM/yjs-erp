@@ -126,7 +126,7 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
   await book.xlsx.readFile(await download.path());
   const ws = book.worksheets[0]!;
   expect([ws.getCell("C15").value, ws.getCell("C16").value, ws.getCell("E8").value, ws.getCell("F9").value, ws.getCell("G9").value, ws.getCell("H9").value, ws.getCell("C12").value, ws.getCell("C2").value])
-    .toEqual(["가람대학교 정보전산원", "홍길동 주임", "E2E-PN-001", "새 품목 설치비", "SN-E2E-9", 2, "택배", "납품확인서"]);
+    .toEqual(["가람대학교 정보전산원", "홍길동 주임", "E2E-PN-001", "새 품목 설치비", 2, "SN-E2E-9", "택배", "납품확인서"]);
   expect(ws.getImages()).toHaveLength(1);
 
   // 수정
@@ -177,10 +177,26 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
   await page.getByRole("option", { name: /E2E-PN-001/ }).click();
   await expect(page.getByLabel("1행 SKU")).toHaveValue("E2E-PN-001");
 
-  // 너무 많은 줄은 위쪽 절반을 넘는다고 막는다
-  for (let n = 0; n < 9; n++) await page.getByRole("button", { name: "+ 제품 추가" }).click();
-  for (let n = 1; n <= 10; n++) await page.getByLabel(`${n}행 Description`).fill(`긴 품목 설명 ${n} `.repeat(4));
-  await expect(page.getByRole("alert").filter({ hasText: "상단 절반을 초과" })).toBeVisible();
+  // 품목이 한 장을 넘으면 다음 장에 품목 표를 이어 싣고, 아래에 보내는 회사명 · 쪽 번호
+  await expect(page.getByTestId("paper-footer")).toHaveCount(0);
+  for (let n = 0; n < 19; n++) await page.getByRole("button", { name: "+ 제품 추가" }).click();
+  for (let n = 1; n <= 20; n++) await page.getByLabel(`${n}행 Description`, { exact: true }).fill(`긴 품목 설명 ${n} `.repeat(4));
+  const pages = Number(await page.locator("[data-pages]").getAttribute("data-pages"));
+  expect(pages).toBeGreaterThanOrEqual(2);
+  const footers = page.getByTestId("paper-footer");
+  await expect(footers).toHaveCount(pages);
+  await expect(footers.first()).toHaveText(`가람대학교 정보전산원1 / ${pages}`);
+  await expect(footers.last()).toContainText(`${pages} / ${pages}`);
+  await expect(page.locator("[data-pages] tr[data-line]")).toHaveCount(20); // 줄이 빠지거나 겹치지 않음
+  await expect(page.getByRole("alert").filter({ hasText: "한 장을 넘습니다" })).toHaveCount(0);
+  await page.screenshot({ path: "test-results/delivery-pages.png", fullPage: true });
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator("[data-print-root] [data-sheet]")).toHaveCount(pages);
+  await expect(page.locator("[data-print-root]")).toBeVisible();
+  await expect(page.getByTestId("paper-zoom")).toBeHidden();
+  const pdf = (await page.pdf({ preferCSSPageSize: true, path: "test-results/delivery-pages.pdf" })).toString("latin1");
+  expect(pdf.match(/\/Type\s*\/Page[^s]/g)).toHaveLength(pages); // 인쇄하면 미리보기와 같은 장수
+  await page.emulateMedia({ media: "screen" });
 
   // 처음 본 P/N 은 품목에 자동 등록
   await admin.goto("/delivery/products?q=NEW-PN-002");
@@ -219,8 +235,8 @@ test("납품확인서 권한: 조회는 이력만, 영업은 작성만, 삭제�
   const lbook = new ExcelJS.Workbook();
   await lbook.xlsx.readFile(await ltpl.path());
   const lws = lbook.worksheets[0]!;
-  expect((lws.getRow(3).values as unknown[]).filter(Boolean)).toEqual(["SKU(P/N)", "Description", "비고/Serial Number", "수량"]);
-  lws.getRow(4).values = ["E2E-PN-001", "", "SN-XL-1", "5"];
+  expect((lws.getRow(3).values as unknown[]).filter(Boolean)).toEqual(["SKU(P/N)", "Description", "수량", "비고/Serial Number"]);
+  lws.getRow(4).values = ["E2E-PN-001", "", "5", "SN-XL-1"];
   lws.getRow(5).values = ["", "엑셀로 올린 품목", "", ""];
   const [lchooser] = await Promise.all([sales.waitForEvent("filechooser"), sales.getByRole("button", { name: "납품품목 엑셀 업로드" }).click()]);
   await lchooser.setFiles({ name: "lines.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(await lbook.xlsx.writeBuffer()) });

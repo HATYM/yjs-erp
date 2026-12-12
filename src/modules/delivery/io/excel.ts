@@ -14,7 +14,7 @@ const copyStyle = (from: ExcelJS.Cell, to: ExcelJS.Cell) => { to.style = JSON.pa
 
 /**
  * 원본 양식(표: E SKU · F Description · G 수량, 상자 테두리 B~H)에 비고/Serial Number 열과 제목을 넣는다.
- * 표는 E SKU · F Description · G 비고/Serial Number · H 수량, 상자 오른쪽 테두리는 I 열로 옮긴다.
+ * 표는 E SKU · F Description · G 수량 · H 비고/Serial Number, 상자 오른쪽 테두리는 I 열로 옮긴다.
  */
 function addRemarkColumn(ws: ExcelJS.Worksheet) {
   for (let r = 1; r <= 17; r++) {
@@ -29,11 +29,10 @@ function addRemarkColumn(ws: ExcelJS.Worksheet) {
   ws.getCell("F13").value = "받는 곳";
   ws.getCell("H3").value = ws.getCell("G3").value;
   ws.getCell("G3").value = null;
-  ws.getCell("G7").value = "비고/Serial Number";
-  ws.getCell("G7").alignment = { horizontal: "center", vertical: "middle", wrapText: true };
-  ws.getCell("G7").font = { ...ws.getCell("G7").font, size: 9 };
-  ws.getCell("H7").value = "수량";
-  const widths: Record<string, number> = { F: 24, G: 15, H: 9, I: 1.75, J: 1.625 };
+  ws.getCell("H7").value = "비고/Serial Number";
+  ws.getCell("H7").alignment = { horizontal: "center", vertical: "middle", wrapText: true };
+  ws.getCell("H7").font = { ...ws.getCell("H7").font, size: 9 };
+  const widths: Record<string, number> = { F: 24, G: 9, H: 15, I: 1.75, J: 1.625 };
   for (const [c, w] of Object.entries(widths)) ws.getColumn(c).width = w;
   ws.pageSetup.printArea = "A1:J17";
   // 제목: 위쪽 가운데, 맑은 고딕 14 굵게
@@ -65,8 +64,8 @@ export async function noteXlsx(n: NoteForExcel): Promise<Uint8Array<ArrayBuffer>
     const l = n.lines[i];
     ws.getCell(`E${8 + i}`).value = l?.pn ?? "";
     ws.getCell(`F${8 + i}`).value = l?.description ?? "";
-    ws.getCell(`G${8 + i}`).value = l?.remark ?? "";
-    ws.getCell(`H${8 + i}`).value = l ? l.quantity : "";
+    ws.getCell(`G${8 + i}`).value = l ? l.quantity : "";
+    ws.getCell(`H${8 + i}`).value = l?.remark ?? "";
   }
   if (!n.caution) (ws as unknown as { _media: unknown[] })._media = []; // 취급주의 이미지 빼기
   if (n.paperSize === "A5") Object.assign(ws.pageSetup, { paperSize: 11, orientation: "landscape" }); // A5 가로 한 장
@@ -100,7 +99,7 @@ export function productTemplate(today: string): SheetSpec {
 export function lineTemplate(today: string): SheetSpec {
   return {
     title: "납품품목 양식", subtitle: [`${today} · 한 줄에 품목 하나(최대 ${MAX_LINES}줄). SKU(P/N) 만 쓰면 품목 DB 에서 Description 을 채웁니다. 비고/Serial Number 는 선택. 수량을 비우면 1.`],
-    columns: [{ header: LINE_HEADERS.pn, width: 30, type: "text" }, { header: LINE_HEADERS.description, width: 60, type: "text" }, { header: LINE_HEADERS.remark, width: 24, type: "text" }, { header: LINE_HEADERS.quantity, width: 10, type: "text" }],
+    columns: [{ header: LINE_HEADERS.pn, width: 30, type: "text" }, { header: LINE_HEADERS.description, width: 60, type: "text" }, { header: LINE_HEADERS.quantity, width: 10, type: "text" }, { header: LINE_HEADERS.remark, width: 24, type: "text" }],
     rows: [], blankRows: 30,
   };
 }

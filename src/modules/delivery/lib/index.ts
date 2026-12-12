@@ -94,6 +94,6 @@ export function formatPhone(v: string) {
 export const PHONE_RE = /^0\d{1,2}-\d{3,4}-\d{4}$/;
 export const PHONE_PREFIX = "010-";
 
-export const LINE_HEADERS = { pn: "SKU(P/N)", description: "Description", remark: "비고/Serial Number", quantity: "수량" } as const;
+export const LINE_HEADERS = { pn: "SKU(P/N)", description: "Description", quantity: "수량", remark: "비고/Serial Number" } as const;
 export const CONTACT_HEADERS = { company: "회사명", address: "주소", name: "담당자", title: "직함", phone: "연락처" } as const;
 export const CONTACT_PAGE_SIZES = [50, 100, 200] as const;

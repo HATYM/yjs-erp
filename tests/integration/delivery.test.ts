@@ -85,7 +85,7 @@ describe("납품확인서", () => {
 
   it("납품품목 엑셀 읽기: 저장하지 않고 칸을 채움, P/N 만 있으면 품목 DB 의 Description, 수량 빈칸은 1", async () => {
     await addProduct(app, { pn: "AB-1", description: "에이비 장비" }, ctx);
-    const file = await toXlsx({ ...lineTemplate("2026-12-12"), blankRows: 0, rows: [["ab-1", "", "", ""], ["", "설명만", "SN-1", "1,200"], ["X", "Y", "", "0"], ["", "", "", ""], ["Q", "", "", "3"]] });
+    const file = await toXlsx({ ...lineTemplate("2026-12-12"), blankRows: 0, rows: [["ab-1", "", "", ""], ["", "설명만", "1,200", "SN-1"], ["X", "Y", "0", ""], ["", "", "", ""], ["Q", "", "3", ""]] });
     expect(await readNoteLines(app, file)).toEqual({
       lines: [{ pn: "ab-1", description: "에이비 장비", remark: "", quantity: "1" }, { pn: "", description: "설명만", remark: "SN-1", quantity: "1200" }, { pn: "Q", description: "", remark: "", quantity: "3" }],
       skipped: 1, skippedRows: [6],
@@ -134,8 +134,8 @@ describe("납품확인서", () => {
     const book = new ExcelJS.Workbook();
     await book.xlsx.load(Buffer.from(await noteXlsx(saved)) as unknown as ArrayBuffer);
     const ws = book.worksheets[0]!;
-    expect([ws.getCell("C2").value, ws.getCell("G7").value, ws.getCell("H7").value]).toEqual(["납품확인서", "비고/Serial Number", "수량"]);
-    expect([ws.getCell("C5").value, ws.getCell("E9").value, ws.getCell("G9").value, ws.getCell("H9").value, ws.getCell("E10").value, ws.getCell("F12").value]).toEqual(["주식회사 용진솔루션  하태영", "B", "SN-77", 2, "", 1]);
+    expect([ws.getCell("C2").value, ws.getCell("G7").value, ws.getCell("H7").value]).toEqual(["납품확인서", "수량", "비고/Serial Number"]);
+    expect([ws.getCell("C5").value, ws.getCell("E9").value, ws.getCell("G9").value, ws.getCell("H9").value, ws.getCell("E10").value, ws.getCell("F12").value]).toEqual(["주식회사 용진솔루션  하태영", "B", 2, "SN-77", "", 1]);
     expect([ws.getImages().length, ws.pageSetup.paperSize, ws.pageSetup.orientation]).toEqual([1, 9, "portrait"]);
     // A5·취급주의 끄기: 저장하고 다시 불러와도 유지, 엑셀은 A5 가로·이미지 없음
     await updateNote(app, { ...note({ paperSize: "A5", caution: false, lines: saved.lines.map((l) => ({ ...l, quantity: String(l.quantity) })) }), id, version: saved.version }, ctx);

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
@@ -26,14 +26,14 @@ const blankLine = (): Line => ({ key: ++keySeq, pn: "", description: "", remark:
 function ProductInputs({ line, onChange, onRemove, n }: { line: Line; onChange: (l: Line) => void; onRemove: () => void; n: number }) {
   const find = async (q: string) => { const r = await searchProductsAction({ q }); return r.ok ? r.data : []; };
   return (
-    <div className="my-1 grid grid-cols-[1fr_1.6fr_1fr_60px_34px] gap-1">
+    <div className="my-1 grid grid-cols-[1fr_1.6fr_60px_1fr_34px] gap-1">
       {(["pn", "description"] as const).map((k) => (
         <Suggest key={k} ariaLabel={`${n}행 ${k === "pn" ? "SKU" : "Description"}`} className={input} value={line[k]} listLabel="품목 검색 결과"
           onChange={(v) => onChange({ ...line, [k]: v })} find={find} onPick={(p) => onChange({ ...line, pn: p.pn, description: p.description })}
           render={(p) => `${p.pn} | ${p.description}`} />
       ))}
-      <input aria-label={`${n}행 비고/Serial Number`} className={input} value={line.remark} onChange={(e) => onChange({ ...line, remark: e.target.value })} />
       <input aria-label={`${n}행 수량`} type="number" min={1} className={input} value={line.quantity} onChange={(e) => onChange({ ...line, quantity: e.target.value })} />
+      <input aria-label={`${n}행 비고/Serial Number`} className={input} value={line.remark} onChange={(e) => onChange({ ...line, remark: e.target.value })} />
       <Button size="sm" aria-label={`${n}행 삭제`} onClick={onRemove}>×</Button>
     </div>
   );
@@ -81,7 +81,6 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
   const [d, setD] = useState(initial);
   const [lines, setLines] = useState<Line[]>(() => initial.lines.map((l) => ({ ...l, key: ++keySeq })));
   const [warning, setWarning] = useState("");
-  const half = useRef<HTMLDivElement>(null);
   const view = useRef<HTMLElement>(null);
   const [zoom, setZoom] = useState(1);
   // 미리보기는 칸 너비에 맞춰 줄여 보여 준다(인쇄는 실제 크기)
@@ -103,12 +102,6 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
 
   const save = useAction(editing ? updateNoteAction : createNoteAction, (r) => router.push(`/delivery/history?recent=${r.id}`));
 
-  // 위쪽 절반을 넘으면 경고하고 등록·인쇄를 막는다(원본과 같음)
-  useLayoutEffect(() => {
-    const h = half.current;
-    const last = h?.lastElementChild;
-    setWarning(h && last && last.getBoundingClientRect().bottom > h.getBoundingClientRect().bottom - 10 ? "내용이 상단 절반을 초과합니다. 제품을 나누거나 내용을 줄여주세요." : "");
-  }, [d, lines]);
 
   const printed = useRef(false);
   useEffect(() => {
@@ -160,7 +153,7 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
 
   return (
     <div className="flex flex-wrap items-start gap-5">
-      <style>{`@media print{@page{size:${d.paperSize === "A5" ? "A5 landscape" : "A4 portrait"};margin:0}body *{visibility:hidden!important}[data-print-paper],[data-print-paper] *{visibility:visible!important}[data-print-paper]{position:fixed!important;left:0;top:0}}`}</style>
+      <style>{`@media print{@page{size:${d.paperSize === "A5" ? "A5 landscape" : "A4 portrait"};margin:0}body>*:not([data-print-root]){display:none!important}}`}</style>
       <fieldset disabled={readOnly || !canWrite} className="max-w-[650px] min-w-[320px] flex-1 rounded-[12px] border border-line bg-surface p-5 print:hidden">
         {readOnly && <p className="mb-3 rounded-md bg-sunk px-3 py-2 text-[13px]">저장된 납품확인서를 보는 중입니다. 고치려면 이력에서 <b>수정</b>을 누르세요.</p>}
         {editing && <p className="mb-3 font-bold text-ar" role="status">기존 이력 수정 중</p>}
@@ -215,7 +208,7 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
 
         <h2 className={h2}>02 납품품목</h2>
         {canWrite && !readOnly && <LineUpload onLoad={(ls) => setLines((cur) => [...cur.filter((x) => x.pn.trim() || x.description.trim()), ...ls.map((l) => ({ ...l, key: ++keySeq }))])} />}
-        <div className="grid grid-cols-[1fr_1.6fr_1fr_60px_34px] gap-1 text-xs text-muted"><span>SKU (P/N)</span><span>Description</span><span>비고/Serial Number</span><span>수량</span></div>
+        <div className="grid grid-cols-[1fr_1.6fr_60px_1fr_34px] gap-1 text-xs text-muted"><span>SKU (P/N)</span><span>Description</span><span>수량</span><span>비고/Serial Number</span></div>
         {lines.map((l, i) => (
           <ProductInputs key={l.key} n={i + 1} line={l} onChange={(nl) => setLines((ls) => ls.map((x) => (x.key === l.key ? nl : x)))}
             onRemove={() => setLines((ls) => (ls.length > 1 ? ls.filter((x) => x.key !== l.key) : [blankLine()]))} />
@@ -270,7 +263,7 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
       )}
       <section ref={view} className="min-w-[320px] flex-1">
         <h2 className="mb-2.5 text-[15px] font-bold print:hidden">{d.paperSize} 인쇄 미리보기</h2>
-        <div className={cn("w-fit print:![zoom:1]", warning && "outline-2 outline-danger")} style={{ zoom }} data-testid="paper-zoom"><Paper ref={half} d={paper} /></div>
+        <div className={cn("w-fit print:![zoom:1]", warning && "outline-2 outline-danger")} style={{ zoom }} data-testid="paper-zoom"><Paper d={paper} onOverflow={(o) => setWarning(o ? "내용이 한 장을 넘습니다. 주소·이름이나 품목 설명을 줄여주세요." : "")} /></div>
       </section>
     </div>
   );
