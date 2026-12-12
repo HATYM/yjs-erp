@@ -25,7 +25,7 @@ describe("도로명주소 검색", () => {
     await expect(searchAddress("가", 1, "k")).rejects.toMatchObject({ code: "INVALID" });
     const fetch = vi.fn(async () => new Response(JSON.stringify({ results: { common: { errorCode: "0", totalCount: "1", currentPage: "2" }, juso: [{ roadAddr: "도로", jibunAddr: "지번", zipNo: "1", bdNm: "" }] } })));
     vi.stubGlobal("fetch", fetch);
-    expect(await searchAddress("정자일로 95", 2, "secret-key")).toMatchObject({ total: 1, page: 2, hits: [{ road: "도로" }] });
+    expect(await searchAddress("정자일로 95", 2, ' "secret-key"\n')).toMatchObject({ total: 1, page: 2, hits: [{ road: "도로" }] });
     const body = (fetch.mock.calls[0] as unknown as [string, { body: URLSearchParams }])[1].body;
     expect(Object.fromEntries(body)).toMatchObject({ confmKey: "secret-key", keyword: "정자일로 95", currentPage: "2", resultType: "json" });
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("down"); }));

@@ -4,7 +4,9 @@ import { cleanKeyword, parseJuso } from "../lib/address";
 const API = "https://business.juso.go.kr/addrlink/addrLinkApi.do";
 
 /** 도로명주소 검색. 승인키(JUSO_KEY)는 서버에만 두고 브라우저로 보내지 않는다. 권한은 actions.ts 에서 검사 */
-export async function searchAddress(keyword: string, page: number, key = process.env.JUSO_KEY) {
+export async function searchAddress(keyword: string, page: number, rawKey = process.env.JUSO_KEY) {
+  // Vercel 에 붙여 넣을 때 따라 들어간 공백·줄바꿈·따옴표는 지운다
+  const key = rawKey?.trim().replace(/^["']|["']$/g, "").trim();
   if (!key) throw new BusinessError("NOT_CONFIGURED", "주소 검색이 아직 설정되지 않았습니다. 관리자가 business.juso.go.kr 승인키를 Vercel 환경변수 JUSO_KEY 에 넣어야 합니다. 그 전에는 주소를 직접 입력하세요.");
   const q = cleanKeyword(keyword);
   if (q.length < 2) throw new BusinessError("INVALID", "검색어를 두 글자 이상 입력하세요(예: 정자일로 95).", "q");
