@@ -38,10 +38,10 @@ export function parseJuso(body: Raw): { ok: true; data: AddressPage } | { ok: fa
   return { ok: true, data: { total: Number(common.totalCount ?? 0) || 0, page: Number(common.currentPage ?? 1) || 1, hits } };
 }
 
-/** 저장 형식: (우편번호) 기본주소, 상세주소 (건물명). 빈 항목은 뺀다.
- *  예) (08377) 서울특별시 구로구 디지털로33길 28, 1001호 (우림이비지센터1차) */
-export function fullAddress(hit: Pick<AddressHit, "zip" | "base" | "building">, detail: string) {
-  const zip = hit.zip.trim(), building = hit.building.trim();
+/** 저장 형식: 기본주소, 상세주소 (건물명). 우편번호는 넣지 않고(인쇄 시 줄이 길어짐), 빈 항목은 뺀다.
+ *  예) 서울특별시 구로구 디지털로33길 28, 1001호 (우림이비지센터1차) */
+export function fullAddress(hit: Pick<AddressHit, "base" | "building">, detail: string) {
+  const building = hit.building.trim();
   const main = [hit.base.trim(), detail.trim()].filter(Boolean).join(", ");
-  return [zip && `(${zip})`, main, building && `(${building})`].filter(Boolean).join(" ");
+  return [main, building && `(${building})`].filter(Boolean).join(" ");
 }

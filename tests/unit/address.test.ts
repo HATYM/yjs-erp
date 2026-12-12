@@ -19,11 +19,11 @@ describe("도로명주소 검색", () => {
     expect(parseJuso({})).toMatchObject({ ok: false });
   });
 
-  it("주소는 (우편번호) 기본주소, 상세주소 (건물명) 으로 만든다", () => {
+  it("주소는 기본주소, 상세주소 (건물명) 으로 만든다(우편번호 없음)", () => {
     const hit = { zip: "08377", base: "서울특별시 구로구 디지털로33길 28", building: "우림이비지센터1차" };
-    expect(fullAddress(hit, " 1001호 ")).toBe("(08377) 서울특별시 구로구 디지털로33길 28, 1001호 (우림이비지센터1차)");
-    expect(fullAddress(hit, "")).toBe("(08377) 서울특별시 구로구 디지털로33길 28 (우림이비지센터1차)");
-    expect(fullAddress({ ...hit, building: "" }, "1001호")).toBe("(08377) 서울특별시 구로구 디지털로33길 28, 1001호");
+    expect(fullAddress(hit, " 1001호 ")).toBe("서울특별시 구로구 디지털로33길 28, 1001호 (우림이비지센터1차)");
+    expect(fullAddress(hit, "")).toBe("서울특별시 구로구 디지털로33길 28 (우림이비지센터1차)");
+    expect(fullAddress({ ...hit, building: "" }, "1001호")).toBe("서울특별시 구로구 디지털로33길 28, 1001호");
     // 기본주소가 없는 응답(roadAddrPart1 누락)은 roadAddr 를 쓴다
     expect(parseJuso({ results: { common: { errorCode: "0", totalCount: "1" }, juso: [{ roadAddr: "도로 1", zipNo: "1" }] } })).toMatchObject({ ok: true, data: { hits: [{ base: "도로 1" }] } });
   });
