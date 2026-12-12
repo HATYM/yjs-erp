@@ -28,13 +28,13 @@ function LineTable({ rows, pad, testId }: { rows: Line[]; pad: boolean; testId?:
   );
 }
 
-/** 한 장. 첫 장은 원본 양식 전체, 다음 장부터는 제목과 이어지는 품목 표만. 2장 이상이면 아래에 보내는 회사명 · 쪽 번호 */
+/** 한 장. 순서는 보내는 곳(첫 장) → 납품품목 → 배송 정보 · 받는 곳(마지막 장). 2장 이상이면 아래에 보내는 회사명 · 쪽 번호 */
 function Sheet({ d, rows, index, total, screen }: { d: PaperData; rows: Line[]; index: number; total: number; screen: boolean }) {
   const a5 = d.paperSize === "A5";
-  const first = index === 0;
+  const first = index === 0, last = index === total - 1;
   return (
     <div data-sheet className={`relative ${a5 ? "h-[148.5mm]" : "h-[297mm]"} w-[210mm] shrink-0 bg-white font-['Malgun_Gothic',Arial,sans-serif] text-black ${screen ? "shadow-[0_2px_12px_#aab4c0]" : "overflow-hidden [&:not(:last-child)]:break-after-page"}`}>
-      <div data-half className="relative h-[148.5mm] px-[12mm] pt-[7mm]">
+      <div data-page className="relative h-full px-[12mm] pt-[7mm]">
         <div data-body className="flex flex-col gap-[2mm]">
           <h1 className="text-center font-['Malgun_Gothic','맑은_고딕',sans-serif] text-[14pt] leading-none font-bold">납품확인서</h1>
           {first && (
@@ -44,12 +44,14 @@ function Sheet({ d, rows, index, total, screen }: { d: PaperData; rows: Line[]; 
               <div className="whitespace-pre-wrap">{senderLine(d)}</div>
             </div>
           )}
-          <div className="my-[3mm] flex items-center gap-[3mm]">
-            {/* eslint-disable-next-line @next/next/no-img-element -- 인쇄용 고정 크기 취급주의 이미지 */}
-            {first && d.caution && <img src="/delivery-logo.png" alt="취급주의" className="max-h-[30mm] w-[32mm] shrink-0 object-contain" />}
-            <LineTable rows={rows} pad={total === 1} testId={screen && first ? "paper-lines" : undefined} />
-          </div>
-          {first && (
+          {(first || rows.length > 0) && (
+            <div className={`my-[3mm] flex gap-[3mm] ${rows.length > 3 ? "items-start" : "items-center"}`}>
+              {/* eslint-disable-next-line @next/next/no-img-element -- 인쇄용 고정 크기 취급주의 이미지 */}
+              {first && d.caution && <img src="/delivery-logo.png" alt="취급주의" className="max-h-[30mm] w-[32mm] shrink-0 object-contain" />}
+              <LineTable rows={rows} pad={total === 1} testId={screen && first ? "paper-lines" : undefined} />
+            </div>
+          )}
+          {last && (
             <>
               <div className="mt-[2mm] flex gap-[15mm] text-[14pt] font-bold"><span>{d.method}</span><span>B O X : {d.boxCount}</span></div>
               <div className="border-t border-black pt-[2mm] text-right text-[14pt] leading-[1.35] [overflow-wrap:anywhere]">
@@ -70,14 +72,13 @@ function Sheet({ d, rows, index, total, screen }: { d: PaperData; rows: Line[]; 
           </div>
         )}
       </div>
-      {d.cutLine && !a5 && <div className="absolute top-[148.5mm] w-full border-t border-dashed border-[#aaa]" data-testid={screen && first ? "cut-line" : undefined} />}
     </div>
   );
 }
 
 /**
- * 납품확인서 미리보기·인쇄(원본과 같은 배치). A4 는 세로 용지 위쪽 절반에 인쇄하고 가운데 절취선,
- * A5 는 같은 크기(가로 210×148.5mm) 한 장에 인쇄한다. 품목이 한 장을 넘으면 다음 장에 품목 표를 이어 싣는다.
+ * 납품확인서 미리보기·인쇄. A4 는 세로 용지 전체, A5 는 가로 용지(210×148.5mm) 전체에 인쇄한다.
+ * 품목이 한 장을 넘으면 다음 장에 품목 표를 이어 싣고, 배송 정보·받는 곳은 마지막 품목 다음(마지막 장)에 둔다.
  * 인쇄물이라 화면 테마와 상관없이 흰 바탕·검은 글자로 고정한다.
  * 인쇄는 body 바로 아래에 같은 종이를 따로 그려(data-print-root) 그것만 찍는다(editor.tsx 의 인쇄 스타일).
  */
@@ -91,27 +92,30 @@ export function Paper({ d, onOverflow }: { d: PaperData; onOverflow?: (over: boo
   const report = useRef(onOverflow);
   useLayoutEffect(() => { report.current = onOverflow; });
 
-  // 넘친 장을 찾아 넘친 만큼의 줄을 다음 장으로 보낸다(한 번에 한 장씩, 그릴 때마다 다시 잰다)
+  // 넘친 장을 찾아 넘친 만큼의 줄을 다음 장으로 보낸다(한 번에 한 장씩, 그릴 때마다 다시 잰다).
+  // 줄을 옮겨도 마지막 장의 배송 정보·받는 곳이 넘치면 그것만 새 장으로 보낸다.
   useLayoutEffect(() => {
     const starts = flow.sig === sig ? flow.starts : [0];
-    const halves = box.current?.querySelectorAll<HTMLElement>("[data-half]") ?? [];
+    const sheets = [...(box.current?.querySelectorAll<HTMLElement>("[data-page]") ?? [])];
     let stuck = false;
-    for (const [p, half] of [...halves].entries()) {
-      const limit = half.querySelector("[data-limit]")!.getBoundingClientRect().top;
-      let excess = half.querySelector("[data-body]")!.getBoundingClientRect().bottom - limit;
+    for (const [p, page] of sheets.entries()) {
+      const limit = page.querySelector("[data-limit]")!.getBoundingClientRect().top;
+      let excess = page.querySelector("[data-body]")!.getBoundingClientRect().bottom - limit;
       if (excess <= 0.5) continue;
-      const rows = [...half.querySelectorAll<HTMLElement>("tr[data-line]")];
-      if (rows.length <= 1) { stuck = true; continue; }
+      const rows = [...page.querySelectorAll<HTMLElement>("tr[data-line]")];
       let move = 0;
       while (move < rows.length - 1 && excess > 0.5) {
         excess -= rows[rows.length - 1 - move]!.getBoundingClientRect().height;
         move++;
       }
+      const isLast = p === sheets.length - 1;
+      if (excess > 0.5 && isLast && rows.length > 0) { setFlow({ sig, starts: [...starts, d.lines.length] }); return; }
+      if (move === 0) { stuck = true; continue; }
       setFlow({ sig, starts: [...starts.slice(0, p + 1), starts[p]! + rows.length - move] });
       return;
     }
     if (over.current !== stuck) { over.current = stuck; report.current?.(stuck); }
-  }, [sig, flow]);
+  }, [sig, flow, d.lines.length]);
 
   const mounted = useSyncExternalStore(noop, () => true, () => false); // 인쇄용 사본은 브라우저에서만
   const sheets = (screen: boolean) => pages.map((rows, i) => <Sheet key={i} d={d} rows={rows} index={i} total={pages.length} screen={screen} />);

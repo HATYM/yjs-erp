@@ -245,10 +245,9 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
               {PAPER_SIZES.map((p) => <option key={p} value={p}>{p}</option>)}
             </select>
           </label>
-          <label className={cn("flex items-center gap-2", d.paperSize === "A5" && "opacity-50")}><input type="checkbox" checked={d.cutLine && d.paperSize !== "A5"} disabled={d.paperSize === "A5"} onChange={(e) => set({ cutLine: e.target.checked })} />중앙 절취선</label>
           <label className="flex items-center gap-2"><input type="checkbox" checked={d.caution} onChange={(e) => set({ caution: e.target.checked })} />취급주의</label>
         </div>
-        <p className="mt-1 text-xs text-muted">{d.paperSize === "A5" ? "A5 가로 용지 한 장에 인쇄합니다(절취선 없음)." : "A4 세로 용지 위쪽 절반에 인쇄합니다."}</p>
+        <p className="mt-1 text-xs text-muted">{d.paperSize === "A5" ? "A5 가로 용지에 인쇄합니다." : "A4 세로 용지 전체에 인쇄합니다."} 품목이 많으면 다음 장으로 이어집니다.</p>
         <p role="alert" className="mt-2 min-h-[1.2em] text-[12.5px] text-danger">{warning || (save.error && !Object.keys(err).length ? save.error.message : save.error ? "입력 내용을 확인하세요. 빨간 글씨로 표시한 칸을 고치세요." : "")}</p>
         <div className="flex flex-wrap gap-2">
           {canWrite && !readOnly && <Button variant="primary" disabled={save.busy} onClick={register}>{save.busy ? "저장 중…" : editing ? "수정 완료" : "납품확인서 등록"}</Button>}

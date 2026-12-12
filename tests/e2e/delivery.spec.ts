@@ -91,8 +91,8 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
   await page.getByLabel("담당자", { exact: true }).last().fill("홍길동");
   await page.getByLabel("직함").fill("주임");
   await expect(page.getByTestId("paper-lines")).toContainText("NEW-PN-002");
-  await expect(page.getByTestId("cut-line")).toBeVisible();
-  // 비고/Serial Number, 미리보기 제목, 출력 옵션(용지 · 중앙 절취선 · 취급주의)
+  // 비고/Serial Number, 미리보기 제목, 출력 옵션(용지 · 취급주의). 절취선 옵션은 없다(용지 전체에 인쇄)
+  await expect(page.getByRole("checkbox", { name: "중앙 절취선" })).toHaveCount(0);
   await page.getByLabel("2행 비고/Serial Number").fill("SN-E2E-9");
   await expect(page.getByTestId("paper-lines")).toContainText("SN-E2E-9");
   await expect(page.getByTestId("paper-zoom").getByRole("heading", { name: "납품확인서" })).toBeVisible();
@@ -101,13 +101,13 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
   await expect(page.getByRole("img", { name: "취급주의" })).toBeVisible();
   await page.getByRole("checkbox", { name: "취급주의" }).uncheck();
   await expect(page.getByRole("img", { name: "취급주의" })).toHaveCount(0);
+  const sheetHeight = async () => (await page.getByTestId("paper-zoom").locator("[data-sheet]").first().boundingBox())!.height;
+  const a4Height = await sheetHeight();
   await page.getByLabel("용지").selectOption("A5");
-  await expect(page.getByTestId("cut-line")).toHaveCount(0);
-  await expect(page.getByRole("checkbox", { name: "중앙 절취선" })).toBeDisabled();
+  expect(Math.round((a4Height / await sheetHeight()) * 10) / 10).toBe(2); // A4 세로 297mm, A5 가로 148.5mm
   await page.screenshot({ path: "test-results/delivery-a5.png", fullPage: true });
   await page.getByLabel("용지").selectOption("A4");
   await page.getByRole("checkbox", { name: "취급주의" }).check();
-  await expect(page.getByTestId("cut-line")).toBeVisible();
   await page.screenshot({ path: "test-results/delivery-editor.png", fullPage: true });
 
   await page.getByRole("button", { name: "납품확인서 등록" }).click();
@@ -179,15 +179,21 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
 
   // 품목이 한 장을 넘으면 다음 장에 품목 표를 이어 싣고, 아래에 보내는 회사명 · 쪽 번호
   await expect(page.getByTestId("paper-footer")).toHaveCount(0);
-  for (let n = 0; n < 19; n++) await page.getByRole("button", { name: "+ 제품 추가" }).click();
-  for (let n = 1; n <= 20; n++) await page.getByLabel(`${n}행 Description`, { exact: true }).fill(`긴 품목 설명 ${n} `.repeat(4));
+  for (let n = 0; n < 29; n++) await page.getByRole("button", { name: "+ 제품 추가" }).click();
+  for (let n = 1; n <= 30; n++) await page.getByLabel(`${n}행 Description`, { exact: true }).fill(`긴 품목 설명 ${n} `.repeat(4));
   const pages = Number(await page.locator("[data-pages]").getAttribute("data-pages"));
   expect(pages).toBeGreaterThanOrEqual(2);
   const footers = page.getByTestId("paper-footer");
   await expect(footers).toHaveCount(pages);
   await expect(footers.first()).toHaveText(`가람대학교 정보전산원1 / ${pages}`);
   await expect(footers.last()).toContainText(`${pages} / ${pages}`);
-  await expect(page.locator("[data-pages] tr[data-line]")).toHaveCount(20); // 줄이 빠지거나 겹치지 않음
+  await expect(page.locator("[data-pages] tr[data-line]")).toHaveCount(30); // 줄이 빠지거나 겹치지 않음
+  // 순서: 보내는 곳(첫 장) → 납품품목 → 배송 정보 · 받는 곳(마지막 장)
+  const sheets = page.locator("[data-pages] [data-sheet]");
+  await expect(sheets.first()).toContainText("보내는 곳");
+  await expect(sheets.first()).not.toContainText("받는 곳");
+  await expect(sheets.last()).toContainText("받는 곳");
+  await expect(sheets.last()).toContainText("B O X");
   await expect(page.getByRole("alert").filter({ hasText: "한 장을 넘습니다" })).toHaveCount(0);
   await page.screenshot({ path: "test-results/delivery-pages.png", fullPage: true });
   await page.emulateMedia({ media: "print" });
