@@ -11,7 +11,7 @@ import { uuidOrEmpty } from "@/modules/ledger/lib";
 import { ADVANCED_FILTERS, EXCEL_MAX_LINES, historyHref, METHODS, PAGE_SIZES, parseHistoryFilter } from "@/modules/delivery/lib";
 import { DeleteNote } from "@/modules/delivery/components/delete-note";
 import { DeliveryTabs } from "@/modules/delivery/components/tabs";
-import { listNotes, listStaff } from "@/modules/delivery/server/queries";
+import { listNotes, listSenders } from "@/modules/delivery/server/queries";
 
 export const metadata: Metadata = { title: "납품 이력 조회" };
 
@@ -26,7 +26,7 @@ export default async function Page({ searchParams }: PageProps<"/delivery/histor
   const f = parseHistoryFilter(p);
   const recent = uuidOrEmpty(p.recent);
   const db = getDb();
-  const [list, staff] = await Promise.all([listNotes(db, f, recent), listStaff(db)]);
+  const [list, staff] = await Promise.all([listNotes(db, f, recent), listSenders(db)]);
   const canWrite = can(user.role, "delivery.write");
   const start = (list.page - 1) * f.size;
   const pageNums = Array.from({ length: Math.min(5, list.pages) }, (_, i) => Math.max(1, Math.min(list.page - 2, list.pages - 4)) + i);

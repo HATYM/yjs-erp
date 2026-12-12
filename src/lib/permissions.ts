@@ -24,6 +24,7 @@ export const PERMISSIONS = {
   "delivery.read": ALL,
   "delivery.write": ["ADMIN", "ACCOUNTING", "SALES"],
   "delivery.delete": ADMIN,
+  "contact.manage": ["ADMIN", "ACCOUNTING", "SALES"],
   "product.manage": ADMIN,
 } as const satisfies Record<string, readonly Role[]>;
 

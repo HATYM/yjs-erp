@@ -5,11 +5,11 @@ import { Button } from "@/components/ui/button";
 import { useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
 import { DEFAULT_SENDER, METHODS, type EditorNote } from "../lib";
-import { createNoteAction, searchProductsAction, searchRecipientsAction, updateNoteAction } from "../server/actions";
+import { createNoteAction, searchContactsAction, searchProductsAction, updateNoteAction } from "../server/actions";
 import { Paper } from "./paper";
 import { Suggest } from "./suggest";
 
-type Staff = { name: string; phone: string; registered: boolean };
+type Sender = { name: string; phone: string };
 type Line = { key: number; pn: string; description: string; quantity: string };
 
 const input = "w-full rounded-sm border border-line bg-surface px-2.5 py-1.5 text-[13.5px] text-ink aria-invalid:border-danger";
@@ -34,33 +34,32 @@ function ProductInputs({ line, onChange, onRemove, n }: { line: Line; onChange: 
   );
 }
 
-type Recipient = { destAddress: string; receiverCompany: string; receiverName: string; receiverTitle: string; receiverPhone: string; noteDate: string };
+type Contact = { id: string; company: string; address: string; name: string; title: string; phone: string; source: string };
+const findContacts = async (q: string, all = false) => { if (!q && !all) return []; const r = await searchContactsAction({ q }); return r.ok ? r.data : []; };
+const contactText = (c: Contact) => <><strong>{[c.company, c.name, c.title].filter(Boolean).join(" · ")}</strong><span className="block text-muted">{[c.address, c.phone].filter(Boolean).join(" · ")}</span></>;
 
-function RecipientSearch({ onPick }: { onPick: (r: Recipient) => void }) {
+function RecipientSearch({ onPick }: { onPick: (r: Contact) => void }) {
   const [q, setQ] = useState("");
-  const [result, setResult] = useState<Recipient[] | null>(null);
-  const search = useAction(searchRecipientsAction, setResult);
+  const [result, setResult] = useState<Contact[] | null>(null);
+  const search = useAction(searchContactsAction, setResult);
   return (
     <div className="mb-3 rounded-lg border border-line bg-sunk p-2.5">
-      <label className={label} htmlFor="recipient-q">기존 수신처 검색</label>
+      <label className={label} htmlFor="recipient-q">거래처 검색</label>
       <div className="flex gap-2">
         <input id="recipient-q" className={input} value={q} placeholder="이름, 회사명, 주소, 연락처 검색" onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void search.run({ q }); } }} />
         <Button size="sm" className="shrink-0" disabled={search.busy} onClick={() => void search.run({ q })}>검색</Button>
       </div>
-      <p className="mt-1 text-xs text-muted">검색어 없이 검색하면 기존 수신처 전체가 표시됩니다.</p>
+      <p className="mt-1 text-xs text-muted">거래처 DB(거래처 관리)에서 찾습니다. 검색어 없이 검색하면 처음 200개가 표시됩니다.</p>
       {search.error && <p role="alert" className="text-[12.5px] text-danger">{search.error.message}</p>}
       {result && (
         <div className="mt-2">
-          <div className="flex items-center justify-between"><strong role="status" className="text-[13px]">{result.length}개 수신처</strong><Button size="sm" onClick={() => setResult(null)}>닫기</Button></div>
+          <div className="flex items-center justify-between"><strong role="status" className="text-[13px]">{result.length}개 거래처</strong><Button size="sm" onClick={() => setResult(null)}>닫기</Button></div>
           <div className="max-h-[300px] overflow-auto" data-testid="recipients">
-            {result.length === 0 && <p className="text-xs text-muted">검색 조건에 맞는 수신처가 없습니다. 직접 입력할 수 있습니다.</p>}
-            {result.map((r, i) => (
-              <button key={i} type="button" className="my-1 block w-full rounded-sm border border-line bg-surface p-2.5 text-left [overflow-wrap:anywhere] hover:bg-sunk"
-                onClick={() => { onPick(r); setResult(null); }}>
-                <strong>{[r.receiverCompany, r.receiverName, r.receiverTitle].filter(Boolean).join(" · ") || "수신처"}</strong>
-                {[r.destAddress, r.receiverPhone, `최근 등록 건 납품일: ${r.noteDate}`].map((v, j) => <span key={j} className="mt-1 block text-xs text-muted">{v}</span>)}
-              </button>
+            {result.length === 0 && <p className="text-xs text-muted">검색 조건에 맞는 거래처가 없습니다. 직접 입력하면 등록할 때 거래처 DB에 추가됩니다.</p>}
+            {result.map((r) => (
+              <button key={r.id} type="button" className="my-1 block w-full rounded-sm border border-line bg-surface p-2.5 text-left text-[12.5px] [overflow-wrap:anywhere] hover:bg-sunk"
+                onClick={() => { onPick(r); setResult(null); }}>{contactText(r)}</button>
             ))}
           </div>
         </div>
@@ -70,8 +69,8 @@ function RecipientSearch({ onPick }: { onPick: (r: Recipient) => void }) {
 }
 
 /** 납품확인서 제작 화면: 왼쪽 입력, 오른쪽 A4 미리보기. readOnly 는 이력의 '상세' 보기 */
-export function DeliveryEditor({ initial, blank, staff, canWrite, readOnly, autoPrint }: {
-  initial: EditorNote; blank: EditorNote; staff: Staff[]; canWrite: boolean; readOnly: boolean; autoPrint: boolean;
+export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, autoPrint }: {
+  initial: EditorNote; blank: EditorNote; senders: Sender[]; canWrite: boolean; readOnly: boolean; autoPrint: boolean;
 }) {
   const router = useRouter();
   const [d, setD] = useState(initial);
@@ -91,6 +90,9 @@ export function DeliveryEditor({ initial, blank, staff, canWrite, readOnly, auto
     return () => o.disconnect();
   }, []);
   const editing = !!initial.id && !readOnly;
+  const listed = (name: string) => senders.some((s) => s.name === name);
+  const [manualSender, setManualSender] = useState(() => !!initial.senderName && !listed(initial.senderName));
+  const senderPick = manualSender ? "manual" : listed(d.senderName) ? d.senderName : "";
   const set = (patch: Partial<EditorNote>) => setD((v) => ({ ...v, ...patch }));
   const paper = { ...d, lines };
 
@@ -127,6 +129,7 @@ export function DeliveryEditor({ initial, blank, staff, canWrite, readOnly, auto
     if (!confirm("입력 내용을 초기화할까요?")) return;
     if (initial.id) return router.push("/delivery");
     setD(blank);
+    setManualSender(!!blank.senderName && !listed(blank.senderName));
     setLines([blankLine()]);
   }
   const err = save.fields;
@@ -139,15 +142,13 @@ export function DeliveryEditor({ initial, blank, staff, canWrite, readOnly, auto
     </div>
   );
 
-  const pickRecipient = (r: Recipient) => set({ destAddress: r.destAddress, receiverCompany: r.receiverCompany, receiverName: r.receiverName, receiverTitle: r.receiverTitle, receiverPhone: r.receiverPhone });
-  const findRecipients = async (q: string) => { if (!q) return []; const r = await searchRecipientsAction({ q }); return r.ok ? r.data.slice(0, 30) : []; };
-  // 받는 곳 회사명·담당자: 입력하면 기존 수신처를 보여 주고, 고르면 주소·회사명·담당자·직함·연락처를 함께 채운다
+  const pickRecipient = (c: Contact) => set({ destAddress: c.address, receiverCompany: c.company, receiverName: c.name, receiverTitle: c.title, receiverPhone: c.phone });
+  // 받는 곳 회사명·담당자: 입력하면 거래처 DB를 보여 주고, 고르면 주소·회사명·담당자·직함·연락처를 함께 채운다
   const recipientField = (k: "receiverCompany" | "receiverName", text: string) => (
     <div>
       <label className={label} htmlFor={`f-${k}`}>{text}</label>
-      <Suggest<Recipient> id={`f-${k}`} className={input} value={d[k]} invalid={!!err[k]} listLabel="기존 수신처" onChange={(v) => set({ [k]: v })}
-        find={findRecipients} onPick={pickRecipient}
-        render={(r) => <><strong>{[r.receiverCompany, r.receiverName, r.receiverTitle].filter(Boolean).join(" · ")}</strong><span className="block text-muted">{[r.destAddress, r.receiverPhone].filter(Boolean).join(" · ")}</span></>} />
+      <Suggest<Contact> id={`f-${k}`} className={input} value={d[k]} invalid={!!err[k]} listLabel="거래처" onChange={(v) => set({ [k]: v })}
+        find={(q) => findContacts(q)} onPick={pickRecipient} render={contactText} />
       {err[k] && <p className="text-[12.5px] text-danger">{err[k]}</p>}
     </div>
   );
@@ -165,15 +166,31 @@ export function DeliveryEditor({ initial, blank, staff, canWrite, readOnly, auto
           onChange={(e) => set(e.target.value === "manual" ? { companyMode: "manual", senderCompany: "", senderAddress: "" } : { companyMode: "default", senderCompany: DEFAULT_SENDER.company, senderAddress: DEFAULT_SENDER.address })}>
           <option value="default">용진솔루션</option><option value="manual">직접입력</option>
         </select>
-        {d.companyMode === "manual" && field("senderCompany", "회사명 직접입력")}
-        {field("senderAddress", "회사 주소")}
-        <label className={label} htmlFor="f-senderName">담당자</label>
-        <Suggest<Staff> id="f-senderName" className={input} value={d.senderName} invalid={!!err.senderName} listLabel="담당자 목록" openOnFocus
-          onChange={(v) => set({ senderName: v })} onPick={(s) => set({ senderName: s.name, senderPhone: s.phone })}
-          find={(q) => staff.filter((s) => !q || `${s.name} ${s.phone}`.toLowerCase().includes(q.toLowerCase())).slice(0, 50)}
-          render={(s) => <>{s.name}{s.phone && <span className="ml-2 text-muted">{s.phone}</span>}{!s.registered && <span className="ml-2 text-muted">(이력)</span>}</>} />
-        <p className="mt-1 text-xs text-muted">이름을 입력하거나 목록에서 고르면 연락처를 불러옵니다. 목록에 없으면 입력한 이름을 씁니다.</p>
-        {err.senderName && <p className="text-[12.5px] text-danger">{err.senderName}</p>}
+        {d.companyMode === "manual" && (
+          <div>
+            <label className={label} htmlFor="f-senderCompany">회사명 직접입력</label>
+            <Suggest<Contact> id="f-senderCompany" className={input} value={d.senderCompany} invalid={!!err.senderCompany} listLabel="거래처"
+              onChange={(v) => set({ senderCompany: v })} find={(q) => findContacts(q)} render={contactText}
+              onPick={(c) => { set({ senderCompany: c.company, senderAddress: c.address, ...(c.name && { senderName: c.name, senderPhone: c.phone }) }); if (c.name) setManualSender(!listed(c.name)); }} />
+            <p className="mt-1 text-xs text-muted">입력하면 거래처 DB에서 찾아 회사 주소(담당자·연락처)를 불러옵니다.</p>
+            {err.senderCompany && <p className="text-[12.5px] text-danger">{err.senderCompany}</p>}
+          </div>
+        )}
+        <label className={label} htmlFor="f-senderAddress">회사 주소</label>
+        <input id="f-senderAddress" className={cn(input, d.companyMode === "default" && "bg-sunk text-muted")} readOnly={d.companyMode === "default"} aria-invalid={!!err.senderAddress}
+          value={d.senderAddress} onChange={(e) => set({ senderAddress: e.target.value })} />
+        {d.companyMode === "default" && <p className="mt-1 text-xs text-muted">회사명에서 직접입력을 고르면 주소를 입력할 수 있습니다.</p>}
+        {err.senderAddress && <p className="text-[12.5px] text-danger">{err.senderAddress}</p>}
+        <label className={label} htmlFor="f-staff">담당자</label>
+        <select id="f-staff" className={input} value={senderPick} aria-invalid={!!err.senderName}
+          onChange={(e) => { const s = senders.find((x) => x.name === e.target.value); setManualSender(e.target.value === "manual"); set(s ? { senderName: s.name, senderPhone: s.phone } : { senderName: "", senderPhone: "" }); }}>
+          <option value="">담당자 선택</option>
+          {senders.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
+          <option value="manual">직접입력</option>
+        </select>
+        {senders.length === 0 && <p className="mt-1 text-xs text-muted">담당자 목록은 거래처 관리 › 보내는 담당자에서 추가합니다.</p>}
+        {senderPick === "manual" && field("senderName", "담당자명 직접입력")}
+        {err.senderName && senderPick !== "manual" && <p className="text-[12.5px] text-danger">{err.senderName}</p>}
         {field("senderPhone", "연락처")}
         <Button size="sm" className="mt-2" onClick={() => set({ companyMode: "default", senderCompany: DEFAULT_SENDER.company, senderAddress: DEFAULT_SENDER.address })}>회사 기본값 복원</Button>
 

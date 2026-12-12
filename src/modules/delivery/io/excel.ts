@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import type { SheetSpec } from "@/io/types";
-import { EXCEL_MAX_LINES, receiverLine, senderLine } from "../lib";
+import { CONTACT_HEADERS, EXCEL_MAX_LINES, PRODUCT_HEADERS, receiverLine, senderLine } from "../lib";
 import { TEMPLATE_XLSX_BASE64 } from "./template-data";
 
 type NoteForExcel = {
@@ -44,5 +44,35 @@ export function productSheet(rows: { pn: string; description: string; source: st
       { header: "등록 구분", width: 14, type: "text" }, { header: "등록일", width: 18, type: "text" }, { header: "수정일", width: 18, type: "text" },
     ],
     rows: rows.map((r) => [r.pn, r.description, r.source, stamp(r.createdAt), stamp(r.updatedAt)]),
+  };
+}
+
+/** 품목 등록 양식: SKU(P/N)·Description 두 열 */
+export function productTemplate(today: string): SheetSpec {
+  return {
+    title: "품목 등록 양식", subtitle: [`${today} · 한 줄에 품목 하나. 같은 SKU(P/N) 가 있으면 Description 을 갱신합니다.`],
+    columns: [{ header: PRODUCT_HEADERS.pn, width: 30, type: "text" }, { header: PRODUCT_HEADERS.description, width: 80, type: "text" }],
+    rows: [], blankRows: 200,
+  };
+}
+
+const CONTACT_COLUMNS = [
+  { header: CONTACT_HEADERS.company, width: 30, type: "text" }, { header: CONTACT_HEADERS.address, width: 50, type: "text" },
+  { header: CONTACT_HEADERS.name, width: 14, type: "text" }, { header: CONTACT_HEADERS.title, width: 12, type: "text" }, { header: CONTACT_HEADERS.phone, width: 18, type: "text" },
+] as const;
+
+/** 거래처 등록 양식: 회사명은 필수, 나머지는 선택 */
+export function contactTemplate(today: string): SheetSpec {
+  return {
+    title: "거래처 등록 양식", subtitle: [`${today} · 한 줄에 거래처(담당자) 하나. 회사명은 꼭 입력하세요. 다섯 칸이 모두 같은 거래처는 건너뜁니다.`],
+    columns: [...CONTACT_COLUMNS], rows: [], blankRows: 200,
+  };
+}
+
+export function contactSheet(rows: { company: string; address: string; name: string; title: string; phone: string; source: string }[], today: string): SheetSpec {
+  return {
+    title: "거래처 리스트", subtitle: [`${today} 기준 · ${rows.length}개`],
+    columns: [...CONTACT_COLUMNS, { header: "등록 구분", width: 12, type: "text" }],
+    rows: rows.map((r) => [r.company, r.address, r.name, r.title, r.phone, r.source]),
   };
 }

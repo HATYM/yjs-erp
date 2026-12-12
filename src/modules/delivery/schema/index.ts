@@ -43,3 +43,19 @@ export const uploadProductsSchema = z.object({
   file: z.string().min(1, "파일을 고르세요.").max(Math.ceil(MAX_PRODUCT_UPLOAD / 3) * 4, "파일이 너무 큽니다(2MB까지).").regex(/^[A-Za-z0-9+/]+=*$/, "파일을 읽지 못했습니다. 다시 고르세요."),
 });
 export type ProductInput = z.output<typeof productSchema>;
+
+const phone = str(50).regex(/^[0-9+\-() .]*$/, "연락처는 숫자와 - ( ) + 만 입력하세요.").default("");
+export const contactSchema = z.object({
+  company: required("회사명", 200), address: str(500).default(""), name: str(100).default(""), title: str(100).default(""), phone,
+});
+export const updateContactSchema = contactSchema.extend({ id: z.uuid() });
+export const deleteContactsSchema = z.object({ ids: z.array(z.uuid()).min(1, "삭제할 거래처를 고르세요.").max(500) });
+export type ContactInput = z.output<typeof contactSchema>;
+
+export const senderSchema = z.object({
+  name: required("담당자 이름", 100), phone,
+  sortOrder: z.coerce.number({ error: "순서는 숫자로 입력하세요." }).int("순서는 정수로 입력하세요.").min(0).max(9999).default(0),
+});
+export const updateSenderSchema = senderSchema.extend({ id: z.uuid() });
+export const senderIdSchema = z.object({ id: z.uuid() });
+export type SenderInput = z.output<typeof senderSchema>;

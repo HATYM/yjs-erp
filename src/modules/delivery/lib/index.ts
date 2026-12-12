@@ -74,3 +74,8 @@ export function blankNote(today: string, me: { name: string; phone: string }): E
     destAddress: "", receiverCompany: "", receiverName: "", receiverTitle: "", receiverPhone: "", cutLine: true, lines: [{ pn: "", description: "", quantity: "1" }],
   };
 }
+
+/** 엑셀 양식 머리글(올리기도 이 이름으로 찾는다) */
+export const PRODUCT_HEADERS = { pn: "SKU(P/N)", description: "Description" } as const;
+export const CONTACT_HEADERS = { company: "회사명", address: "주소", name: "담당자", title: "직함", phone: "연락처" } as const;
+export const CONTACT_PAGE_SIZES = [50, 100, 200] as const;

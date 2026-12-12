@@ -9,7 +9,7 @@ import { one, uuidOrEmpty } from "@/modules/ledger/lib";
 import { blankNote, type EditorNote } from "@/modules/delivery/lib";
 import { DeliveryEditor } from "@/modules/delivery/components/editor";
 import { DeliveryTabs } from "@/modules/delivery/components/tabs";
-import { getNote, listStaff, type Note } from "@/modules/delivery/server/queries";
+import { getNote, listSenders, type Note } from "@/modules/delivery/server/queries";
 
 export const metadata: Metadata = { title: "납품확인서" };
 
@@ -24,9 +24,9 @@ export default async function Page({ searchParams }: PageProps<"/delivery">) {
   const viewId = uuidOrEmpty(p.view);
   if (!canWrite && !viewId) redirect("/delivery/history");
   const db = getDb();
-  const [staff, note] = await Promise.all([listStaff(db), editId || viewId ? getNote(db, editId || viewId) : null]);
+  const [senders, note] = await Promise.all([listSenders(db), editId || viewId ? getNote(db, editId || viewId) : null]);
   if ((editId || viewId) && !note) notFound();
-  const me = staff.find((s) => s.name === user.name) ?? { name: user.name, phone: "" };
+  const me = senders.find((s) => s.name === user.name) ?? { name: "", phone: "" };
   const blank = blankNote(todayKst(), me);
   return (
     <>
@@ -34,7 +34,7 @@ export default async function Page({ searchParams }: PageProps<"/delivery">) {
         action={<DeliveryTabs active="create" canWrite={canWrite} canManage={can(user.role, "product.manage")} />}>
         A4 위쪽 절반에 인쇄됩니다. 등록하면 납품 이력에 저장되고 전 직원이 함께 봅니다.
       </PageHead>
-      <DeliveryEditor key={editId || viewId || "new"} initial={note ? toEditor(note) : blank} blank={blank} staff={staff}
+      <DeliveryEditor key={editId || viewId || "new"} initial={note ? toEditor(note) : blank} blank={blank} senders={senders.map(({ name, phone }) => ({ name, phone }))}
         canWrite={canWrite} readOnly={!!viewId && !editId} autoPrint={!!viewId && one(p.print) === "1"} />
     </>
   );

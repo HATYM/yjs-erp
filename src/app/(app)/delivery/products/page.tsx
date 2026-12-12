@@ -7,7 +7,7 @@ import { requirePage } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
 import { one, uuidOrEmpty } from "@/modules/ledger/lib";
 import { PRODUCT_PAGE_SIZES } from "@/modules/delivery/lib";
-import { ProductForm, ProductTable, ProductUpload } from "@/modules/delivery/components/products-admin";
+import { ProductForm, ProductTable, UploadBox } from "@/modules/delivery/components/products-admin";
 import { DeliveryTabs } from "@/modules/delivery/components/tabs";
 import { listProducts } from "@/modules/delivery/server/queries";
 
@@ -34,7 +34,7 @@ export default async function Page({ searchParams }: PageProps<"/delivery/produc
       <PageHead sticky crumb="영업 › 납품확인서" title="품목 관리" action={<DeliveryTabs active="products" canWrite canManage />}>
         전체 {list.total.toLocaleString("ko-KR")}개 · 자동 등록 {list.auto.toLocaleString("ko-KR")}개 · 검색 결과 {list.count.toLocaleString("ko-KR")}개. 관리자만 볼 수 있습니다.
       </PageHead>
-      <Panel title="엑셀로 등록"><ProductUpload /></Panel>
+      <Panel title="엑셀로 등록"><UploadBox kind="products" /></Panel>
       <Panel title={editing ? "품목 수정" : "품목 등록"}>
         <ProductForm item={editing && { id: editing.id, pn: editing.pn, description: editing.description }} cancelHref={href({})} />
       </Panel>

@@ -14,6 +14,7 @@ import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { createDb } from "../src/lib/db";
 import { createNoteSchema, type NoteInput } from "../src/modules/delivery/schema";
+import { backfillFromNotes } from "../src/modules/delivery/server/services";
 
 type Body = { fields: Record<string, string>; rows: string[][]; cut?: boolean; companyMode?: string };
 
@@ -78,11 +79,13 @@ async function main() {
           ON CONFLICT ((lower(btrim(pn)))) DO NOTHING RETURNING id::text`;
         addedProducts += rows.length;
       }
-      const result = { file: file.split(/[\\/]/).pop(), records: records.length, addedNotes, products: products.length, addedProducts };
+      // 받는 곳은 거래처 DB로, 보내는 담당자는 담당자 목록으로(이미 있으면 건너뜀)
+      const filled = await backfillFromNotes(tx);
+      const result = { file: file.split(/[\\/]/).pop(), records: records.length, addedNotes, products: products.length, addedProducts, addedContacts: filled.contacts, addedSenders: filled.senders };
       await tx.auditLog.create({ data: { actorId: actor.id, action: "IMPORT", entity: "DeliveryNote", entityId: randomUUID(), after: result } });
       return result;
     }, { maxWait: 15_000, timeout: 600_000 });
-    console.log(`납품 이력 ${summary.records}건 중 ${summary.addedNotes}건, 품목 ${summary.products}개 중 ${summary.addedProducts}개를 옮겼습니다.`);
+    console.log(`납품 이력 ${summary.records}건 중 ${summary.addedNotes}건, 품목 ${summary.products}개 중 ${summary.addedProducts}개를 옮겼습니다. 거래처 ${summary.addedContacts}개, 보내는 담당자 ${summary.addedSenders}명을 새로 넣었습니다.`);
   } finally {
     await db.$disconnect();
   }

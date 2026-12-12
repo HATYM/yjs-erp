@@ -66,32 +66,38 @@ export async function getNote(db: Db, id: string) {
 }
 export type Note = NonNullable<Awaited<ReturnType<typeof getNote>>>;
 
-/** 담당자 목록: 사용 중인 사용자(이름·연락처) + 납품 이력에만 있는 보내는 담당자(가장 최근 연락처) */
-export async function listStaff(db: Db) {
-  const users = await db.user.findMany({ where: { isActive: true, accounts: { some: { providerId: "credential" } } }, select: { name: true, phone: true }, orderBy: { name: "asc" } });
-  const past = await db.$queryRaw<{ name: string; phone: string }[]>`
-    SELECT name, phone FROM (
-      SELECT DISTINCT ON (lower(btrim("senderName"))) btrim("senderName") AS name, "senderPhone" AS phone
-      FROM "DeliveryNote" WHERE "deletedAt" IS NULL AND btrim("senderName") <> ''
-      ORDER BY lower(btrim("senderName")), "noteDate" DESC, "createdAt" DESC
-    ) s ORDER BY name LIMIT 500`;
-  const known = new Set(users.map((u) => u.name.trim().toLowerCase()));
-  return [...users.map((u) => ({ ...u, registered: true })), ...past.filter((p) => !known.has(p.name.toLowerCase())).map((p) => ({ ...p, registered: false }))];
-}
-export type Staff = Awaited<ReturnType<typeof listStaff>>[number];
 
-/** 기존 수신처: 같은 (주소·회사·담당자·직함·연락처) 묶음은 가장 최근 것 하나만 */
-export async function searchRecipients(db: Db, query: string) {
+export type Contact = { id: string; company: string; address: string; name: string; title: string; phone: string; source: string };
+const contactWhere = (query: string) => {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean).slice(0, 10);
-  const cond = terms.map((t) => Prisma.sql`lower(concat_ws(' ', "destAddress", "receiverCompany", "receiverName", "receiverTitle", "receiverPhone")) LIKE ${like(t)}`);
-  return db.$queryRaw<{ destAddress: string; receiverCompany: string; receiverName: string; receiverTitle: string; receiverPhone: string; noteDate: string }[]>`
-    SELECT * FROM (
-      SELECT DISTINCT ON (lower(btrim("destAddress")), lower(btrim("receiverCompany")), lower(btrim("receiverName")), lower(btrim("receiverTitle")), lower(btrim("receiverPhone")))
-        "destAddress", "receiverCompany", "receiverName", "receiverTitle", "receiverPhone", "noteDate"::text AS "noteDate"
-      FROM "DeliveryNote" WHERE "deletedAt" IS NULL ${cond.length ? Prisma.sql`AND ${Prisma.join(cond, " AND ")}` : Prisma.empty}
-      ORDER BY lower(btrim("destAddress")), lower(btrim("receiverCompany")), lower(btrim("receiverName")), lower(btrim("receiverTitle")), lower(btrim("receiverPhone")), "noteDate" DESC, "createdAt" DESC
-    ) r ORDER BY "noteDate" DESC LIMIT 200`;
+  const cond = terms.map((t) => Prisma.sql`lower(concat_ws(' ', company, name, title, phone, address)) LIKE ${like(t)}`);
+  return cond.length ? Prisma.sql`WHERE ${Prisma.join(cond, " AND ")}` : Prisma.empty;
+};
+
+/** 거래처 DB 검색(받는 곳·보내는 곳 불러오기). 회사명·담당자 앞부분이 맞는 것을 먼저 */
+export function searchContacts(db: Db, query: string, limit = 30) {
+  const first = query.trim().toLowerCase().split(/\s+/)[0] ?? "";
+  return db.$queryRaw<Contact[]>`
+    SELECT id::text, company, address, name, title, phone, source FROM "DeliveryContact" ${contactWhere(query)}
+    ORDER BY (lower(company) LIKE ${`${like(first).slice(1)}`} OR lower(name) LIKE ${`${like(first).slice(1)}`}) DESC, company, name, id LIMIT ${limit}`;
 }
+
+export async function listContacts(db: Db, q: string, size: number, page: number) {
+  const w = contactWhere(q);
+  const [c] = await db.$queryRaw<{ total: bigint; count: bigint }[]>`
+    SELECT (SELECT count(*) FROM "DeliveryContact") AS total, (SELECT count(*) FROM "DeliveryContact" ${w}) AS count`;
+  const total = Number(c!.total), count = Number(c!.count);
+  const pages = Math.max(1, Math.ceil(count / size));
+  const p = Math.min(page, pages);
+  const rows = await db.$queryRaw<(Contact & { updatedAt: Date })[]>`
+    SELECT id::text, company, address, name, title, phone, source, "updatedAt" FROM "DeliveryContact" ${w} ORDER BY company, name, id LIMIT ${size} OFFSET ${(p - 1) * size}`;
+  return { total, count, page: p, pages, rows };
+}
+
+/** 보내는 담당자 콤보박스 목록 */
+export const listSenders = (db: Db) =>
+  db.deliverySender.findMany({ select: { id: true, name: true, phone: true, sortOrder: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
+export type Sender = Awaited<ReturnType<typeof listSenders>>[number];
 
 /** 품목 자동완성: P/N 일치 → P/N 앞부분 일치 → 나머지 */
 export function searchProducts(db: Db, query: string) {

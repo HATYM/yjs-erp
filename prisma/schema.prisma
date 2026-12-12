@@ -327,3 +327,26 @@ model Product {
   createdAt   DateTime @default(now()) @db.Timestamptz(3)
   updatedAt   DateTime @updatedAt @db.Timestamptz(3)
 }
+
+/// 납품확인서 거래처(받는 곳·보내는 곳 불러오기). 다섯 칸 조합 유일(함수 인덱스, 마이그레이션 09)
+model DeliveryContact {
+  id        String   @id @default(uuid()) @db.Uuid
+  company   String
+  address   String   @default("")
+  name      String   @default("")
+  title     String   @default("")
+  phone     String   @default("")
+  source    String   @default("직접 등록")
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+}
+
+/// 납품확인서 보내는 담당자 콤보박스 목록(화면에서 관리)
+model DeliverySender {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  phone     String   @default("")
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+}

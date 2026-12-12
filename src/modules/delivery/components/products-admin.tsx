@@ -7,7 +7,7 @@ import { Field } from "@/components/ui/field";
 import { useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
 import { MAX_PRODUCT_UPLOAD } from "../schema";
-import { addProductAction, deleteProductsAction, updateProductAction, uploadProductsAction } from "../server/actions";
+import { addProductAction, deleteProductsAction, updateProductAction, uploadContactsAction, uploadProductsAction } from "../server/actions";
 
 type Row = { id: string; pn: string; description: string; source: string; created: string; updated: string };
 const th = "border-b border-line bg-sunk px-2.5 py-2 text-left text-[11.5px] font-medium whitespace-nowrap text-muted";
@@ -20,11 +20,26 @@ const readBase64 = (file: File) => new Promise<string>((resolve, reject) => {
   r.readAsDataURL(file);
 });
 
-export function ProductUpload() {
+const UPLOADS = {
+  products: {
+    action: uploadProductsAction, aria: "품목 엑셀 파일", template: "/api/delivery/template/products", all: "/api/delivery/products",
+    hint: "엑셀 양식(SKU(P/N)·Description 열) 또는 ERP 품목 엑셀(품목코드·품목명 열). 같은 P/N 은 Description 을 갱신하고, 파일에 없는 품목은 그대로 둡니다.",
+    done: (r: { rows: number; added: number; updated?: number }) => `${r.rows}개 품목 등록/갱신 완료 (새로 등록 ${r.added}, 갱신 ${r.updated ?? 0})`,
+  },
+  contacts: {
+    action: uploadContactsAction, aria: "거래처 엑셀 파일", template: "/api/delivery/template/contacts", all: "/api/delivery/contacts",
+    hint: "엑셀 양식(회사명·주소·담당자·직함·연락처 열)에 입력해 올리세요. 회사명은 꼭 입력하고, 다섯 칸이 모두 같은 거래처는 건너뜁니다.",
+    done: (r: { rows: number; added: number; existed?: number }) => `${r.rows}개 중 ${r.added}개 새로 등록 (이미 있음 ${r.existed ?? 0})`,
+  },
+} as const;
+
+/** 엑셀 양식 내려받기 · 엑셀 올리기 · 전체 엑셀 */
+export function UploadBox({ kind }: { kind: keyof typeof UPLOADS }) {
+  const u = UPLOADS[kind];
   const router = useRouter();
   const [msg, setMsg] = useState("");
   const [key, setKey] = useState(0);
-  const up = useAction(uploadProductsAction, (r) => { setMsg(`${r.rows}개 품목 등록/갱신 완료 (새로 등록 ${r.added}, 갱신 ${r.updated})`); setKey((k) => k + 1); router.refresh(); });
+  const up = useAction(u.action as typeof uploadProductsAction, (r) => { setMsg(u.done(r)); setKey((k) => k + 1); router.refresh(); });
   async function pick(f: File | undefined) {
     setMsg("");
     if (!f) return;
@@ -35,11 +50,11 @@ export function ProductUpload() {
   return (
     <div className="flex flex-col gap-1.5 px-[18px] py-3">
       <div className="flex flex-wrap items-center gap-2">
-        <label className="text-[13px]">Excel 등록/갱신 <input key={key} type="file" accept=".xlsx" aria-label="품목 엑셀 파일" disabled={up.busy} onChange={(e) => void pick(e.target.files?.[0])} className="text-[13px]" /></label>
-        {/* eslint-disable-next-line @next/next/no-html-link-for-pages -- 파일 내려받기(라우트 핸들러) */}
-        <Button asChild size="sm"><a href="/api/delivery/products">전체 Excel 다운로드</a></Button>
+        <Button asChild size="sm"><a href={u.template}>엑셀 양식</a></Button>
+        <label className="text-[13px]">Excel 올리기 <input key={key} type="file" accept=".xlsx" aria-label={u.aria} disabled={up.busy} onChange={(e) => void pick(e.target.files?.[0])} className="text-[13px]" /></label>
+        <Button asChild size="sm"><a href={u.all}>전체 Excel 다운로드</a></Button>
       </div>
-      <p className="text-xs text-muted">ERP 품목 엑셀(품목코드·품목명 열). 동일 P/N 은 갱신하고 기존 미포함 품목은 유지합니다.</p>
+      <p className="text-xs text-muted">{u.hint}</p>
       <p role="status" className={cn("min-h-[1.2em] text-[12.5px]", up.error ? "text-danger" : "text-ok")}>{up.busy ? "올리는 중…" : up.error?.message ?? msg}</p>
     </div>
   );

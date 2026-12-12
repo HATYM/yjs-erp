@@ -5,8 +5,9 @@ import { toXlsx } from "@/io/xlsx";
 import { parseHistoryFilter } from "@/modules/delivery/lib";
 import { noteXlsx } from "@/modules/delivery/io/excel";
 import { createNoteSchema, updateNoteSchema } from "@/modules/delivery/schema";
-import { getNote, listNotes, listStaff, searchProducts, searchRecipients } from "@/modules/delivery/server/queries";
-import { addProduct, createNote, deleteNote, deleteProducts, updateNote, uploadProducts } from "@/modules/delivery/server/services";
+import { getNote, listContacts, listNotes, listSenders, searchContacts, searchProducts } from "@/modules/delivery/server/queries";
+import { addContact, addProduct, addSender, backfillFromNotes, createNote, deleteContacts, deleteNote, deleteProducts, deleteSender, updateContact, updateNote, updateSender, uploadContacts, uploadProducts } from "@/modules/delivery/server/services";
+import { contactTemplate, productTemplate } from "@/modules/delivery/io/excel";
 import { app, close, owner, reset } from "./helpers";
 
 let ctx: { actorId: string };
@@ -55,19 +56,46 @@ describe("납품확인서", () => {
     expect((await listNotes(app, parseHistoryFilter({}), later.id)).rows[0]!.id).toBe(later.id); // 방금 저장한 건이 맨 위
   });
 
-  it("담당자 목록: 사용자 + 이력에만 있는 담당자(가장 최근 연락처)", async () => {
-    await createNote(app, note({ noteDate: "2026-12-01", senderName: "김태환", senderPhone: "010-1" }), ctx);
-    await createNote(app, note({ noteDate: "2026-12-05", senderName: "김태환 ", senderPhone: "010-2" }), ctx);
-    const staff = await listStaff(app);
-    expect(staff.filter((s) => s.name === "김태환")).toEqual([{ name: "김태환", phone: "010-2", registered: false }]);
+  it("거래처 DB: 등록 시 받는 곳 자동 추가(중복 없이), 직접 등록·수정·중복 금지·삭제, 검색", async () => {
+    await createNote(app, note(), ctx);
+    await createNote(app, note({ receiverCompany: "가람대학교 ", noteDate: "2026-12-11" }), ctx); // 공백만 다르면 같은 거래처
+    expect(await owner.deliveryContact.findMany({ select: { company: true, name: true, title: true, address: true, source: true } }))
+      .toEqual([{ company: "가람대학교", name: "홍길동", title: "주임", address: "부산", source: "자동 등록" }]);
+    await addContact(app, { company: "넥스트", address: "서울", name: "김", title: "과장", phone: "02-1" }, ctx);
+    await expect(addContact(app, { company: "넥스트 ", address: "서울", name: "김", title: "과장", phone: "02-1" }, ctx)).rejects.toMatchObject({ code: "DUPLICATE" });
+    const nx = (await searchContacts(app, "넥스트"))[0]!;
+    await updateContact(app, { id: nx.id, company: "넥스트", address: "서울 강남", name: "김", title: "부장", phone: "02-1" }, ctx);
+    await expect(updateContact(app, { id: nx.id, company: "가람대학교", address: "부산", name: "홍길동", title: "주임", phone: "" }, ctx)).rejects.toMatchObject({ code: "DUPLICATE" });
+    expect((await searchContacts(app, "홍길")).map((c) => c.company)).toEqual(["가람대학교"]);
+    expect((await searchContacts(app, "강남 부장")).map((c) => c.title)).toEqual(["부장"]);
+    expect(await listContacts(app, "", 50, 1)).toMatchObject({ total: 2, count: 2, pages: 1 });
+    expect(await deleteContacts(app, [nx.id], ctx)).toEqual({ count: 1 });
+    expect((await owner.auditLog.findMany({ where: { entity: "DeliveryContact" }, orderBy: { id: "asc" } })).map((l) => l.action)).toEqual(["CREATE", "CREATE", "UPDATE", "DELETE"]);
   });
 
-  it("기존 수신처는 같은 묶음을 한 번만, 최근 납품일과 함께", async () => {
-    await createNote(app, note({ noteDate: "2026-12-01" }), ctx);
-    await createNote(app, note({ noteDate: "2026-12-09" }), ctx);
-    await createNote(app, note({ receiverCompany: "넥스트", receiverName: "", receiverTitle: "" }), ctx);
-    expect((await searchRecipients(app, "가람 홍길동")).map((r) => [r.receiverCompany, r.noteDate])).toEqual([["가람대학교", "2026-12-09"]]);
-    expect(await searchRecipients(app, "")).toHaveLength(2);
+  it("거래처 엑셀 양식으로 올리기: 회사명 없는 줄·이미 있는 거래처는 건너뜀", async () => {
+    await addContact(app, { company: "넥스트", address: "", name: "김", title: "", phone: "" }, ctx);
+    const t = contactTemplate("2026-12-12");
+    const file = await toXlsx({ ...t, blankRows: 0, rows: [["넥스트", "", "김", "", ""], ["가람", "부산", "홍", "주임", "010"], ["", "주소만", "", "", ""], ["가람", "부산", "홍", "주임", "010"]] });
+    expect(await uploadContacts(app, file, "c.xlsx", ctx)).toMatchObject({ rows: 3, added: 1, existed: 2, noCompany: 1 });
+    expect(await owner.deliveryContact.findFirst({ where: { company: "가람" } })).toMatchObject({ title: "주임", phone: "010", source: "엑셀" });
+    await expect(uploadContacts(app, await toXlsx(productTemplate("2026-12-12")), "p.xlsx", ctx)).rejects.toMatchObject({ code: "FILE" });
+  });
+
+  it("보내는 담당자 목록: 순서대로, 이름 중복 금지, 이력에서 채우기", async () => {
+    await addSender(app, { name: "김태환", phone: "010-2", sortOrder: 2 }, ctx);
+    await addSender(app, { name: "하태영", phone: "010-1", sortOrder: 1 }, ctx);
+    await expect(addSender(app, { name: " 하태영", phone: "", sortOrder: 3 }, ctx)).rejects.toMatchObject({ code: "DUPLICATE" });
+    const [first] = await listSenders(app);
+    expect(first).toMatchObject({ name: "하태영", phone: "010-1" });
+    await updateSender(app, { id: first!.id, name: "하태영", phone: "010-9", sortOrder: 9 }, ctx);
+    expect((await listSenders(app)).map((s) => s.name)).toEqual(["김태환", "하태영"]);
+    await deleteSender(app, first!.id, ctx);
+    await createNote(app, note({ senderName: "조미리내", senderPhone: "010-3" }), ctx);
+    await owner.deliveryContact.deleteMany();
+    expect(await owner.$transaction((tx) => backfillFromNotes(tx))).toEqual({ contacts: 1, senders: 1 });
+    expect(await owner.$transaction((tx) => backfillFromNotes(tx))).toEqual({ contacts: 0, senders: 0 });
+    expect((await listSenders(app)).map((s) => [s.name, s.phone])).toEqual([["조미리내", "010-3"], ["김태환", "010-2"]]);
   });
 
   it("품목: 직접 등록 중복 금지, 자동완성 순서, ERP 엑셀 등록/갱신, 삭제해도 납품확인서는 그대로", async () => {
@@ -80,8 +108,10 @@ describe("납품확인서", () => {
     const file = await toXlsx({ title: "ERP", subtitle: [], columns: [{ header: "품목코드", width: 10, type: "text" }, { header: "품목명", width: 10, type: "text" }], rows: [["ab-1", "에이비 새이름"], ["NEW-1", "새 품목"]] });
     expect(await uploadProducts(app, file, "erp.xlsx", ctx)).toMatchObject({ rows: 2, added: 1, updated: 1 });
     expect((await owner.product.findFirst({ where: { pn: "AB-1" } }))!.description).toBe("에이비 새이름");
+    const tpl = await toXlsx({ ...productTemplate("2026-12-12"), blankRows: 0, rows: [["TPL-1", "양식 품목"]] });
+    expect(await uploadProducts(app, tpl, "tpl.xlsx", ctx)).toMatchObject({ rows: 1, added: 1 });
     const { id } = await createNote(app, note({ lines: [{ pn: "NEW-1", description: "새 품목", quantity: "1" }] }), ctx);
-    expect(await deleteProducts(app, (await owner.product.findMany()).map((p) => p.id), ctx)).toEqual({ count: 4 });
+    expect(await deleteProducts(app, (await owner.product.findMany()).map((p) => p.id), ctx)).toEqual({ count: 5 });
     expect((await getNote(app, id))!.lines[0]!.pn).toBe("NEW-1");
   });
 

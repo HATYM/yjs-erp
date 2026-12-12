@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 
-/** 원본의 상단 탭: 납품확인서 제작 / 납품 이력 조회 / 품목 관리(관리자) */
-export function DeliveryTabs({ active, canWrite, canManage }: { active: "create" | "history" | "products"; canWrite: boolean; canManage: boolean }) {
+/** 원본의 상단 탭: 납품확인서 제작 / 납품 이력 조회 / 거래처 관리(작성자) / 품목 관리(관리자) */
+export function DeliveryTabs({ active, canWrite, canManage }: { active: "create" | "history" | "contacts" | "products"; canWrite: boolean; canManage: boolean }) {
   const tabs = [
     canWrite && (["create", "납품확인서 제작", "/delivery"] as const),
     ["history", "납품 이력 조회", "/delivery/history"] as const,
+    canWrite && (["contacts", "거래처 관리", "/delivery/contacts"] as const),
     canManage && (["products", "품목 관리", "/delivery/products"] as const),
   ].filter((t) => !!t);
   return (

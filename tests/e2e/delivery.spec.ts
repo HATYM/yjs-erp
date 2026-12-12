@@ -12,6 +12,34 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
   await admin.getByRole("button", { name: "저장" }).click();
   await expect(admin.getByTestId("products")).toContainText("E2E-PN-001");
   await expect(admin.getByTestId("products")).toContainText("직접 등록");
+  // 품목 엑셀 양식: SKU(P/N)·Description
+  const [ptpl] = await Promise.all([admin.waitForEvent("download"), admin.getByRole("link", { name: "엑셀 양식" }).click()]);
+  expect(ptpl.suggestedFilename()).toMatch(/^품목등록양식_/);
+  const pbook = new ExcelJS.Workbook();
+  await pbook.xlsx.readFile(await ptpl.path());
+  const pheads = pbook.worksheets[0]!.getRow(3).values as unknown[];
+  expect(pheads.filter(Boolean)).toEqual(["SKU(P/N)", "Description"]);
+
+  // 거래처 관리: 보내는 담당자 목록, 거래처 엑셀 양식으로 올리기
+  await admin.goto("/delivery/contacts");
+  const senderForm = admin.getByRole("form", { name: "보내는 담당자 입력" });
+  for (const [name, phone] of [["ACCOUNTING", "010-1111-2222"], ["E2E영업", "010-3333-4444"]]) {
+    await senderForm.getByLabel("담당자 이름").fill(name!);
+    await senderForm.getByLabel("연락처").fill(phone!);
+    await senderForm.getByRole("button", { name: "추가" }).click();
+    await expect(admin.getByTestId("senders")).toContainText(name!);
+  }
+  const [ctpl] = await Promise.all([admin.waitForEvent("download"), admin.getByRole("link", { name: "엑셀 양식" }).click()]);
+  expect(ctpl.suggestedFilename()).toMatch(/^거래처등록양식_/);
+  const cbook = new ExcelJS.Workbook();
+  await cbook.xlsx.readFile(await ctpl.path());
+  const cws = cbook.worksheets[0]!;
+  expect((cws.getRow(3).values as unknown[]).filter(Boolean)).toEqual(["회사명", "주소", "담당자", "직함", "연락처"]);
+  cws.getRow(4).values = ["넥스트소프트", "서울시 마포구 월드컵로 1", "박담당", "과장", "02-555-0000"];
+  cws.getRow(5).values = ["", "회사명 없는 줄", "", "", ""];
+  await admin.getByLabel("거래처 엑셀 파일").setInputFiles({ name: "contacts.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(await cbook.xlsx.writeBuffer()) });
+  await expect(admin.getByRole("status").filter({ hasText: /새로 등록/ })).toContainText("1개 중 1개 새로 등록");
+  await expect(admin.getByTestId("contacts")).toContainText("넥스트소프트");
 
   const page = await login(browser, "accounting");
   // 왼쪽 메뉴: 영업 › 견적요청 · 견적서 아래 납품확인서
@@ -22,6 +50,8 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
   await nav.getByRole("link", { name: "납품확인서" }).click();
   await expect(page.getByRole("heading", { name: "납품확인서 제작", level: 1 })).toBeVisible();
   await expect(page.getByLabel("담당자", { exact: true }).first()).toHaveValue("ACCOUNTING");
+  await expect(page.getByLabel("연락처").first()).toHaveValue("010-1111-2222");
+  await expect(page.getByLabel("회사 주소")).not.toBeEditable(); // 용진솔루션이면 기본 주소
 
   await page.getByLabel("1행 SKU").fill("e2e-pn");
   await page.getByRole("option", { name: /E2E-PN-001/ }).click();
@@ -69,23 +99,31 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
 
   // 새로 쓸 때 기존 수신처 불러오기
   await page.goto("/delivery");
-  await page.getByLabel("기존 수신처 검색").fill("가람");
+  await page.getByLabel("거래처 검색").fill("가람");
   await page.getByRole("button", { name: "검색", exact: true }).click();
   await page.getByTestId("recipients").getByRole("button", { name: /가람대학교/ }).click();
   await expect(page.getByLabel("직함")).toHaveValue("주임");
 
-  // 입력해서 불러오기: 받는 곳 담당자 이름 → 수신처 전체, 보내는 담당자 → 연락처, Description → P/N
+  // 입력해서 불러오기: 받는 곳 담당자 이름 → 거래처 전체, 보내는 담당자 콤보박스 → 연락처, 직접입력 회사 → 거래처 주소, Description → P/N
   await page.goto("/delivery");
   await page.getByLabel("담당자", { exact: true }).last().fill("홍길");
-  await page.getByRole("listbox", { name: "기존 수신처" }).getByRole("option", { name: /가람대학교/ }).click();
+  await page.getByRole("listbox", { name: "거래처" }).getByRole("option", { name: /가람대학교/ }).click();
   await expect(page.getByLabel("직함")).toHaveValue("주임");
   await expect(page.getByLabel("주소", { exact: true })).toHaveValue("서울시 강남구 테헤란로 1");
+  await page.getByLabel("회사명", { exact: true }).last().fill("넥스트");
+  await page.getByRole("listbox", { name: "거래처" }).getByRole("option", { name: /넥스트소프트/ }).click();
+  await expect(page.getByLabel("직함")).toHaveValue("과장");
   const sender = page.getByLabel("담당자", { exact: true }).first();
-  await sender.fill("ADM");
-  await expect(page.getByRole("listbox", { name: "담당자 목록" }).getByRole("option")).toHaveText(["ADMIN"]);
-  await sender.press("ArrowDown");
-  await sender.press("Enter");
-  await expect(sender).toHaveValue("ADMIN");
+  await sender.selectOption("E2E영업");
+  await expect(page.getByLabel("연락처").first()).toHaveValue("010-3333-4444");
+  await sender.selectOption("직접입력");
+  await page.getByLabel("담당자명 직접입력").fill("외부 담당");
+  await page.getByLabel("회사명", { exact: true }).first().selectOption("직접입력");
+  await page.getByLabel("회사명 직접입력").fill("넥스트소");
+  await page.getByRole("listbox", { name: "거래처" }).getByRole("option", { name: /넥스트소프트/ }).click();
+  await expect(page.getByLabel("회사 주소")).toHaveValue("서울시 마포구 월드컵로 1");
+  await page.getByLabel("회사 주소").fill("서울시 마포구 월드컵로 2");
+  await expect(page.getByTestId("paper-zoom")).toContainText("서울시 마포구 월드컵로 2");
   await page.getByLabel("1행 Description").fill("스토리지 2TB");
   await page.getByRole("option", { name: /E2E-PN-001/ }).click();
   await expect(page.getByLabel("1행 SKU")).toHaveValue("E2E-PN-001");
@@ -111,11 +149,18 @@ test("납품확인서 권한: 조회는 이력만, 영업은 작성만, 삭제�
   await viewer.goto("/delivery/products");
   await expect(viewer).toHaveURL(/\/forbidden/);
   expect((await viewer.request.get("/api/delivery/products")).status()).toBe(403);
+  await viewer.goto("/delivery/contacts");
+  await expect(viewer).toHaveURL(/\/forbidden/);
+  expect((await viewer.request.get("/api/delivery/template/contacts")).status()).toBe(403);
 
   const sales = await login(browser, "sales");
   await sales.goto("/delivery/history");
   await expect(sales.getByRole("link", { name: "납품확인서 제작" })).toBeVisible();
   await expect(sales.getByRole("link", { name: "품목 관리" })).toHaveCount(0);
+  await sales.getByRole("link", { name: "거래처 관리" }).click();
+  await expect(sales.getByTestId("contacts")).toContainText("가람대학교"); // 등록할 때 자동 추가
+  await expect(sales.getByRole("button", { name: "선택 삭제" })).toHaveCount(0);
+  await sales.goto("/delivery/history");
   await expect(sales.getByTestId("history").getByRole("button", { name: /삭제$/ })).toHaveCount(0);
 
   const admin = await login(browser, "admin");
