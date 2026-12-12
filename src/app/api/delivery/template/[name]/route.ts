@@ -2,12 +2,13 @@ import { toXlsx } from "@/io/xlsx";
 import { getCurrentUser } from "@/lib/auth/session";
 import { todayKst } from "@/lib/clock";
 import { can, type Permission } from "@/lib/permissions";
-import { contactTemplate, productTemplate } from "@/modules/delivery/io/excel";
+import { contactTemplate, lineTemplate, productTemplate } from "@/modules/delivery/io/excel";
 import { attachment, fail } from "@/modules/delivery/server/http";
 
 /** 납품확인서 엑셀 등록 양식(빈 양식, 데이터 없음) */
 const TEMPLATES: Record<string, { permission: Permission; sheet: typeof productTemplate; ascii: string; file: string }> = {
   products: { permission: "product.manage", sheet: productTemplate, ascii: "product_template", file: "품목등록양식" },
+  lines: { permission: "delivery.write", sheet: lineTemplate, ascii: "delivery_lines_template", file: "납품품목양식" },
   contacts: { permission: "contact.manage", sheet: contactTemplate, ascii: "contact_template", file: "거래처등록양식" },
 };
 

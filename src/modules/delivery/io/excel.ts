@@ -1,6 +1,6 @@
 import ExcelJS from "exceljs";
 import type { SheetSpec } from "@/io/types";
-import { CONTACT_HEADERS, EXCEL_MAX_LINES, PRODUCT_HEADERS, receiverLine, senderLine } from "../lib";
+import { CONTACT_HEADERS, EXCEL_MAX_LINES, LINE_HEADERS, MAX_LINES, PRODUCT_HEADERS, receiverLine, senderLine } from "../lib";
 import { TEMPLATE_XLSX_BASE64 } from "./template-data";
 
 type NoteForExcel = {
@@ -53,6 +53,15 @@ export function productTemplate(today: string): SheetSpec {
     title: "품목 등록 양식", subtitle: [`${today} · 한 줄에 품목 하나. 같은 SKU(P/N) 가 있으면 Description 을 갱신합니다.`],
     columns: [{ header: PRODUCT_HEADERS.pn, width: 30, type: "text" }, { header: PRODUCT_HEADERS.description, width: 80, type: "text" }],
     rows: [], blankRows: 200,
+  };
+}
+
+/** 납품확인서 작성 화면의 납품품목 올리기 양식 */
+export function lineTemplate(today: string): SheetSpec {
+  return {
+    title: "납품품목 양식", subtitle: [`${today} · 한 줄에 품목 하나(최대 ${MAX_LINES}줄). SKU(P/N) 만 쓰면 품목 DB 에서 Description 을 채웁니다. 수량을 비우면 1.`],
+    columns: [{ header: LINE_HEADERS.pn, width: 30, type: "text" }, { header: LINE_HEADERS.description, width: 70, type: "text" }, { header: LINE_HEADERS.quantity, width: 10, type: "text" }],
+    rows: [], blankRows: 30,
   };
 }
 

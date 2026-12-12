@@ -13,7 +13,7 @@ type Row = { id: string; pn: string; description: string; source: string; create
 const th = "border-b border-line bg-sunk px-2.5 py-2 text-left text-[11.5px] font-medium whitespace-nowrap text-muted";
 const td = "border-b border-line px-2.5 py-1.5 [overflow-wrap:anywhere]";
 
-const readBase64 = (file: File) => new Promise<string>((resolve, reject) => {
+export const readBase64 = (file: File) => new Promise<string>((resolve, reject) => {
   const r = new FileReader();
   r.onload = () => resolve(String(r.result).replace(/^data:[^,]*,/, ""));
   r.onerror = () => reject(r.error);

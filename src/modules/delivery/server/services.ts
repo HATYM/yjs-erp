@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readSheet, SheetReadError } from "@/io/xlsx";
-import { CONTACT_HEADERS, PRODUCT_HEADERS } from "../lib";
+import { CONTACT_HEADERS, LINE_HEADERS, MAX_LINES, PRODUCT_HEADERS } from "../lib";
 import { toDbDate } from "@/lib/clock";
 import type { Db, Tx } from "@/lib/db";
 import { BusinessError } from "@/lib/errors";
@@ -161,6 +161,30 @@ export async function uploadProducts(db: Db, bytes: Uint8Array, file: string, ct
 }
 
 /** 머리글 묶음 중 하나라도 맞으면 읽는다 */
+/** 납품품목 엑셀 읽기(저장하지 않음): 작성 화면의 납품품목 칸을 채운다. P/N 만 있으면 품목 DB 의 Description 으로 채운다. */
+export async function readNoteLines(db: Db, bytes: Uint8Array) {
+  const H = LINE_HEADERS;
+  const rows = await readEither(bytes, [[H.pn, H.description, H.quantity]], MAX_LINES * 10, "작성 화면 납품품목의 '엑셀 양식'(SKU(P/N)·Description·수량 열)을 내려받아 입력하세요.");
+  const lines: { pn: string; description: string; quantity: string }[] = [];
+  const skipped: number[] = [];
+  for (const r of rows) {
+    const v = (k: keyof typeof H) => (r.values[H[k].replace(/\s+/g, "")] ?? "").trim();
+    const pn = v("pn").slice(0, 200), description = v("description").slice(0, 2000), q = v("quantity").replace(/[,\s]/g, "") || "1";
+    if (!pn && !description) continue;
+    if (!/^\d{1,7}$/.test(q) || Number(q) < 1) { skipped.push(r.row); continue; }
+    lines.push({ pn, description, quantity: q });
+  }
+  if (!lines.length) throw new BusinessError("EMPTY", `불러올 품목이 없습니다. SKU(P/N) 또는 Description 을 채우고 수량은 1 이상 숫자로 쓰세요.${skipped.length ? ` 확인할 줄: ${skipped.slice(0, 10).join(", ")}` : ""}`, "file");
+  if (lines.length > MAX_LINES) throw new BusinessError("TOO_MANY", `품목은 ${MAX_LINES}줄까지 올릴 수 있습니다(파일에 ${lines.length}줄). 나눠서 작성하세요.`, "file");
+  const need = [...new Set(lines.filter((l) => l.pn && !l.description).map((l) => l.pn.toLowerCase()))];
+  if (need.length) {
+    const found = await db.$queryRaw<{ k: string; description: string }[]>`SELECT lower(btrim(pn)) AS k, description FROM "Product" WHERE lower(btrim(pn)) = ANY(${need})`;
+    const map = new Map(found.map((f) => [f.k, f.description]));
+    for (const l of lines) if (l.pn && !l.description) l.description = map.get(l.pn.toLowerCase()) ?? "";
+  }
+  return { lines, skipped: skipped.length, skippedRows: skipped.slice(0, 10) };
+}
+
 async function readEither(bytes: Uint8Array, heads: string[][], max: number, hint: string) {
   for (const [i, h] of heads.entries()) {
     try {

@@ -5,7 +5,7 @@ import { getDb } from "@/lib/db";
 import { contactSchema, createNoteSchema, deleteContactsSchema, deleteProductsSchema, noteIdSchema, productSchema, senderIdSchema, senderSchema, updateContactSchema, updateNoteSchema, updateProductSchema, updateSenderSchema, uploadProductsSchema } from "../schema";
 import { searchAddress } from "./address";
 import { searchContacts, searchProducts } from "./queries";
-import { addContact, addProduct, addSender, createNote, deleteContacts, deleteNote, deleteProducts, deleteSender, updateContact, updateNote, updateProduct, updateSender, uploadContacts, uploadProducts } from "./services";
+import { addContact, addProduct, addSender, createNote, deleteContacts, deleteNote, deleteProducts, deleteSender, readNoteLines, updateContact, updateNote, updateProduct, updateSender, uploadContacts, uploadProducts } from "./services";
 
 const query = z.object({ q: z.string().max(200).default("") });
 
@@ -18,6 +18,9 @@ const addP = authorizedAction("product.manage", productSchema, async (i, ctx) =>
 const updateP = authorizedAction("product.manage", updateProductSchema, async (i, ctx) => { await updateProduct(getDb(), i, ctx); return null; });
 const deleteP = authorizedAction("product.manage", deleteProductsSchema, (i, ctx) => deleteProducts(getDb(), i.ids, ctx));
 const uploadP = authorizedAction("product.manage", uploadProductsSchema, (i, ctx) => uploadProducts(getDb(), new Uint8Array(Buffer.from(i.file, "base64")), i.name, ctx));
+
+const lines = authorizedAction("delivery.write", uploadProductsSchema, (i) => readNoteLines(getDb(), new Uint8Array(Buffer.from(i.file, "base64"))));
+export async function readNoteLinesAction(raw: unknown) { return lines(raw); }
 
 export async function createNoteAction(raw: unknown) { return create(raw); }
 export async function updateNoteAction(raw: unknown) { return update(raw); }

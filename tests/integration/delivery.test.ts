@@ -6,8 +6,8 @@ import { parseHistoryFilter } from "@/modules/delivery/lib";
 import { noteXlsx } from "@/modules/delivery/io/excel";
 import { createNoteSchema, updateNoteSchema } from "@/modules/delivery/schema";
 import { getNote, listContacts, listNotes, listSenders, searchContacts, searchProducts } from "@/modules/delivery/server/queries";
-import { addContact, addProduct, addSender, backfillFromNotes, createNote, deleteContacts, deleteNote, deleteProducts, deleteSender, updateContact, updateNote, updateSender, uploadContacts, uploadProducts } from "@/modules/delivery/server/services";
-import { contactTemplate, productTemplate } from "@/modules/delivery/io/excel";
+import { addContact, addProduct, addSender, backfillFromNotes, createNote, deleteContacts, deleteNote, deleteProducts, deleteSender, readNoteLines, updateContact, updateNote, updateSender, uploadContacts, uploadProducts } from "@/modules/delivery/server/services";
+import { contactTemplate, lineTemplate, productTemplate } from "@/modules/delivery/io/excel";
 import { contactSchema } from "@/modules/delivery/schema";
 import { app, close, owner, reset } from "./helpers";
 
@@ -81,6 +81,17 @@ describe("납품확인서", () => {
     expect(await uploadContacts(app, file, "c.xlsx", ctx)).toMatchObject({ rows: 3, added: 1, existed: 2, invalid: 3, invalidRows: [6, 8, 9] });
     expect(await owner.deliveryContact.findFirst({ where: { company: "가람" } })).toMatchObject({ title: "주임", phone: "010-3333-4444", source: "엑셀" });
     await expect(uploadContacts(app, await toXlsx(productTemplate("2026-12-12")), "p.xlsx", ctx)).rejects.toMatchObject({ code: "FILE" });
+  });
+
+  it("납품품목 엑셀 읽기: 저장하지 않고 칸을 채움, P/N 만 있으면 품목 DB 의 Description, 수량 빈칸은 1", async () => {
+    await addProduct(app, { pn: "AB-1", description: "에이비 장비" }, ctx);
+    const file = await toXlsx({ ...lineTemplate("2026-12-12"), blankRows: 0, rows: [["ab-1", "", ""], ["", "설명만", "1,200"], ["X", "Y", "0"], ["", "", ""], ["Q", "", "3"]] });
+    expect(await readNoteLines(app, file)).toEqual({
+      lines: [{ pn: "ab-1", description: "에이비 장비", quantity: "1" }, { pn: "", description: "설명만", quantity: "1200" }, { pn: "Q", description: "", quantity: "3" }],
+      skipped: 1, skippedRows: [6],
+    });
+    expect(await owner.deliveryNote.count()).toBe(0);
+    await expect(readNoteLines(app, await toXlsx(contactTemplate("2026-12-12")))).rejects.toMatchObject({ code: "FILE" });
   });
 
   it("보내는 담당자 목록: 순서대로, 이름 중복 금지, 이력에서 채우기", async () => {

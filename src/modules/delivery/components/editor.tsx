@@ -6,7 +6,9 @@ import { Button } from "@/components/ui/button";
 import { useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
 import { DEFAULT_SENDER, METHODS, type EditorNote } from "../lib";
-import { createNoteAction, searchContactsAction, searchProductsAction, updateNoteAction } from "../server/actions";
+import { MAX_PRODUCT_UPLOAD } from "../schema";
+import { createNoteAction, readNoteLinesAction, searchContactsAction, searchProductsAction, updateNoteAction } from "../server/actions";
+import { readBase64 } from "./products-admin";
 import { Paper } from "./paper";
 import { AddressSearch } from "./address-search";
 import { Suggest } from "./suggest";
@@ -70,7 +72,7 @@ function RecipientSearch({ onPick }: { onPick: (r: Contact) => void }) {
   );
 }
 
-/** 납품확인서 제작 화면: 왼쪽 입력, 오른쪽 A4 미리보기. readOnly 는 이력의 '상세' 보기 */
+/** 납품확인서 입력 화면: 왼쪽 입력, 오른쪽 A4 미리보기. readOnly 는 이력의 '상세' 보기 */
 export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, autoPrint }: {
   initial: EditorNote; blank: EditorNote; senders: Sender[]; canWrite: boolean; readOnly: boolean; autoPrint: boolean;
 }) {
@@ -199,7 +201,8 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
         {field("senderPhone", "연락처")}
         <Button size="sm" className="mt-2" onClick={() => set({ companyMode: "default", senderCompany: DEFAULT_SENDER.company, senderAddress: DEFAULT_SENDER.address })}>회사 기본값 복원</Button>
 
-        <h2 className={h2}>02 제품 정보</h2>
+        <h2 className={h2}>02 납품품목</h2>
+        {canWrite && !readOnly && <LineUpload onLoad={(ls) => setLines((cur) => [...cur.filter((x) => x.pn.trim() || x.description.trim()), ...ls.map((l) => ({ ...l, key: ++keySeq }))])} />}
         <div className="grid grid-cols-[1fr_2fr_65px_34px] gap-1 text-xs text-muted"><span>SKU (P/N)</span><span>Description</span><span>수량</span></div>
         {lines.map((l, i) => (
           <ProductInputs key={l.key} n={i + 1} line={l} onChange={(nl) => setLines((ls) => ls.map((x) => (x.key === l.key ? nl : x)))}
@@ -248,6 +251,37 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
         <h2 className="mb-2.5 text-[15px] font-bold print:hidden">A4 인쇄 미리보기</h2>
         <div className={cn("w-fit print:![zoom:1]", warning && "outline-2 outline-danger")} style={{ zoom }} data-testid="paper-zoom"><Paper ref={half} d={paper} /></div>
       </section>
+    </div>
+  );
+}
+
+const LINE_TEMPLATE = "/api/delivery/template/lines"; // 파일 내려받기(페이지 이동 아님)
+
+/** 납품품목 엑셀 양식 내려받기 · 올려서 칸 채우기(저장은 '납품확인서 등록' 때) */
+function LineUpload({ onLoad }: { onLoad: (lines: Omit<Line, "key">[]) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [msg, setMsg] = useState("");
+  const [fileKey, setFileKey] = useState(0);
+  const up = useAction(readNoteLinesAction, (r) => {
+    onLoad(r.lines);
+    setFileKey((k) => k + 1);
+    setMsg(`${r.lines.length}개 품목을 불러왔습니다.${r.skipped ? ` 수량이 잘못된 줄 ${r.skipped}개는 건너뛰었습니다(${r.skippedRows.join(", ")}번째 줄).` : ""}`);
+  });
+  async function pick(f: File | undefined) {
+    setMsg("");
+    if (!f) return;
+    if (!/\.xlsx$/i.test(f.name)) return setMsg("엑셀 파일(.xlsx)만 올릴 수 있습니다.");
+    if (f.size > MAX_PRODUCT_UPLOAD) return setMsg("파일이 너무 큽니다(2MB까지).");
+    await up.run({ name: f.name, file: await readBase64(f) });
+  }
+  return (
+    <div className="mb-2 flex flex-col gap-1">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button asChild size="sm"><a href={LINE_TEMPLATE}>납품품목 엑셀 양식</a></Button>
+        <Button size="sm" variant="primary" disabled={up.busy} onClick={() => input.current?.click()}>{up.busy ? "불러오는 중…" : "납품품목 엑셀 업로드"}</Button>
+        <input ref={input} key={fileKey} type="file" accept=".xlsx" aria-label="납품품목 엑셀 파일" tabIndex={-1} className="sr-only" disabled={up.busy} onChange={(e) => void pick(e.target.files?.[0])} />
+      </div>
+      <p role="status" className={cn("text-[12.5px]", up.error ? "text-danger" : "text-ok")}>{up.error?.message ?? msg}</p>
     </div>
   );
 }

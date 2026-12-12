@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "납품확인서" };
 
 const toEditor = (n: Note): EditorNote => ({ ...n, boxCount: String(n.boxCount), lines: n.lines.map((l) => ({ ...l, quantity: String(l.quantity) })) });
 
-/** 납품확인서 제작. ?edit=ID 수정, ?view=ID 보기(&print=1 이면 바로 인쇄) */
+/** 납품확인서 입력. ?edit=ID 수정, ?view=ID 보기(&print=1 이면 바로 인쇄) */
 export default async function Page({ searchParams }: PageProps<"/delivery">) {
   const user = await requirePage("delivery.read");
   const p = await searchParams;
@@ -32,7 +32,7 @@ export default async function Page({ searchParams }: PageProps<"/delivery">) {
   const blank = blankNote(todayKst(), me);
   return (
     <>
-      <PageHead crumb="영업" title={editId ? "납품확인서 수정" : viewId ? "납품확인서 보기" : "납품확인서 제작"}
+      <PageHead crumb="영업" title={editId ? "납품확인서 수정" : viewId ? "납품확인서 보기" : "납품확인서 입력"}
         action={<DeliveryTabs active="create" canWrite={canWrite} canManage={can(user.role, "product.manage")} />}>
         A4 위쪽 절반에 인쇄됩니다. 등록하면 납품 이력에 저장되고 전 직원이 함께 봅니다.
       </PageHead>

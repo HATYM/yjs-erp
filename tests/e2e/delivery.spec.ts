@@ -69,14 +69,14 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
   const i = links.findIndex((t) => t.includes("견적서"));
   expect(links[i + 1]).toContain("납품확인서");
   await nav.getByRole("link", { name: "납품확인서" }).click();
-  await expect(page.getByRole("heading", { name: "납품확인서 제작", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "납품확인서 입력", level: 1 })).toBeVisible();
   await expect(page.getByLabel("담당자", { exact: true }).first()).toHaveValue("ACCOUNTING");
   await expect(page.getByLabel("연락처").first()).toHaveValue("010-1111-2222");
   await expect(page.getByLabel("회사 주소")).not.toBeEditable(); // 용진솔루션이면 기본 주소
   // 작성 화면에서도 거래처 엑셀 양식·올리기(경리는 품목 없음)
   await page.getByText("엑셀로 한 번에 등록").click();
   await expect(page.getByLabel("거래처 엑셀 파일")).toBeVisible();
-  await expect(page.getByLabel("품목 엑셀 파일")).toHaveCount(0);
+  await expect(page.getByLabel("품목 엑셀 파일", { exact: true })).toHaveCount(0);
 
   await page.getByLabel("1행 SKU").fill("e2e-pn");
   await page.getByRole("option", { name: /E2E-PN-001/ }).click();
@@ -180,13 +180,31 @@ test("납품확인서 권한: 조회는 이력만, 영업은 작성만, 삭제�
 
   const sales = await login(browser, "sales");
   await sales.goto("/delivery/history");
-  await expect(sales.getByRole("link", { name: "납품확인서 제작" })).toBeVisible();
+  await expect(sales.getByRole("link", { name: "납품확인서 입력" })).toBeVisible();
   await expect(sales.getByRole("link", { name: "품목 관리" })).toHaveCount(0);
   await sales.getByRole("link", { name: "거래처 관리" }).click();
   await expect(sales.getByTestId("contacts")).toContainText("가람대학교"); // 등록할 때 자동 추가
   await expect(sales.getByRole("button", { name: "선택 삭제" })).toHaveCount(0);
   await sales.goto("/delivery/history");
   await expect(sales.getByTestId("history").getByRole("button", { name: /삭제$/ })).toHaveCount(0);
+  // 납품확인서 입력: 납품품목 엑셀 양식 → 올리면 칸이 채워짐(P/N 만 쓰면 품목 DB 의 Description)
+  await sales.goto("/delivery");
+  await expect(sales.getByRole("heading", { name: "02 납품품목" })).toBeVisible();
+  const [ltpl] = await Promise.all([sales.waitForEvent("download"), sales.getByRole("link", { name: "납품품목 엑셀 양식" }).click()]);
+  expect(ltpl.suggestedFilename()).toMatch(/^납품품목양식_/);
+  const lbook = new ExcelJS.Workbook();
+  await lbook.xlsx.readFile(await ltpl.path());
+  const lws = lbook.worksheets[0]!;
+  expect((lws.getRow(3).values as unknown[]).filter(Boolean)).toEqual(["SKU(P/N)", "Description", "수량"]);
+  lws.getRow(4).values = ["E2E-PN-001", "", "5"];
+  lws.getRow(5).values = ["", "엑셀로 올린 품목", ""];
+  const [lchooser] = await Promise.all([sales.waitForEvent("filechooser"), sales.getByRole("button", { name: "납품품목 엑셀 업로드" }).click()]);
+  await lchooser.setFiles({ name: "lines.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(await lbook.xlsx.writeBuffer()) });
+  await expect(sales.getByRole("status").filter({ hasText: "불러왔습니다" })).toContainText("2개 품목을 불러왔습니다.");
+  await expect(sales.getByLabel("1행 Description")).toHaveValue("E2E 테스트 스토리지 2TB");
+  await expect(sales.getByLabel("1행 수량")).toHaveValue("5");
+  await expect(sales.getByLabel("2행 Description")).toHaveValue("엑셀로 올린 품목");
+  await sales.screenshot({ path: "test-results/delivery-lines.png" });
 
   const admin = await login(browser, "admin");
   await admin.goto("/delivery/history?q=가람");
