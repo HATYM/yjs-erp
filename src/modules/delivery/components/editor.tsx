@@ -161,7 +161,14 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
         {field("noteDate", "납품일자", "date")}
         <label className={label} htmlFor="f-staff">담당자</label>
         <select id="f-staff" className={input} value={senderPick} aria-invalid={!!err.senderName}
-          onChange={(e) => { const s = senders.find((x) => x.name === e.target.value); setManualSender(e.target.value === "manual"); set(s ? { senderName: s.name, senderPhone: s.phone } : { senderName: "", senderPhone: "" }); }}>
+          onChange={(e) => {
+            const s = senders.find((x) => x.name === e.target.value);
+            const manual = e.target.value === "manual";
+            setManualSender(manual);
+            // 담당자를 직접입력하면 외부 회사로 보는 것이므로 회사명도 직접입력으로 바꾼다
+            const company = manual && d.companyMode !== "manual" ? { companyMode: "manual" as const, senderCompany: "", senderAddress: "" } : {};
+            set(s ? { senderName: s.name, senderPhone: s.phone } : { senderName: "", senderPhone: "", ...company });
+          }}>
           <option value="">담당자 선택</option>
           {senders.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
           <option value="manual">직접입력</option>

@@ -158,8 +158,10 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
   await sender.selectOption("E2E영업");
   await expect(page.getByLabel("연락처").first()).toHaveValue("010-3333-4444");
   await sender.selectOption("직접입력");
+  // 담당자 직접입력을 고르면 회사명도 직접입력으로 바뀐다(주소 입력 가능)
+  await expect(page.getByLabel("회사명", { exact: true }).first()).toHaveValue("manual");
+  await expect(page.getByLabel("회사 주소")).toBeEditable();
   await page.getByLabel("담당자명 직접입력").fill("외부 담당");
-  await page.getByLabel("회사명", { exact: true }).first().selectOption("직접입력");
   await page.getByLabel("회사명 직접입력").fill("넥스트소");
   await page.getByRole("listbox", { name: "거래처" }).getByRole("option", { name: /넥스트소프트/ }).click();
   await expect(page.getByLabel("회사 주소")).toHaveValue("서울시 마포구 월드컵로 1");
