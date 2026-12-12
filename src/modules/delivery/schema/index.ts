@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isDateString } from "@/lib/clock";
-import { MAX_LINES } from "../lib";
+import { formatPhone, MAX_LINES, PHONE_RE } from "../lib";
 
 const str = (max = 2000) => z.string().trim().max(max, `${max}자 이하로 입력하세요.`);
 const required = (label: string, max = 2000) => str(max).min(1, `${label}을(를) 입력하세요.`);
@@ -45,8 +45,10 @@ export const uploadProductsSchema = z.object({
 export type ProductInput = z.output<typeof productSchema>;
 
 const phone = str(50).regex(/^[0-9+\-() .]*$/, "연락처는 숫자와 - ( ) + 만 입력하세요.").default("");
+/** 거래처 연락처: 숫자만 써도 하이픈을 붙여 010-1234-5678 꼴로 저장 */
+const contactPhone = z.string().transform(formatPhone).pipe(z.string().regex(PHONE_RE, "연락처를 010-1234-5678 처럼 입력하세요(숫자만 입력해도 됩니다)."));
 export const contactSchema = z.object({
-  company: required("회사명", 200), address: str(500).default(""), name: str(100).default(""), title: str(100).default(""), phone,
+  company: required("회사명", 200), address: required("주소", 500), name: required("담당자", 100), title: required("직함", 100), phone: contactPhone,
 });
 export const updateContactSchema = contactSchema.extend({ id: z.uuid() });
 export const deleteContactsSchema = z.object({ ids: z.array(z.uuid()).min(1, "삭제할 거래처를 고르세요.").max(500) });

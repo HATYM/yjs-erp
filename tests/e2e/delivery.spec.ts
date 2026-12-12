@@ -47,7 +47,18 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
   expect((cws.getRow(3).values as unknown[]).filter(Boolean)).toEqual(["회사명", "주소", "담당자", "직함", "연락처"]);
   cws.getRow(4).values = ["넥스트소프트", "서울시 마포구 월드컵로 1", "박담당", "과장", "02-555-0000"];
   cws.getRow(5).values = ["", "회사명 없는 줄", "", "", ""];
-  await admin.getByLabel("거래처 엑셀 파일").setInputFiles({ name: "contacts.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(await cbook.xlsx.writeBuffer()) });
+  // 거래처 등록: 다섯 칸 필수, 연락처 010- 기본·숫자만 입력해도 하이픈
+  const cform = admin.getByRole("form", { name: "거래처 입력" });
+  await expect(cform.getByLabel("연락처")).toHaveValue("010-");
+  await cform.getByLabel("연락처").fill("01098765432");
+  await expect(cform.getByLabel("연락처")).toHaveValue("010-9876-5432");
+  await cform.getByLabel("회사명").fill("필수확인");
+  await cform.getByRole("button", { name: "등록", exact: true }).click();
+  await expect(cform.getByText("주소을(를) 입력하세요.")).toBeVisible();
+  await expect(cform.getByText("직함을(를) 입력하세요.")).toBeVisible();
+  await admin.screenshot({ path: "test-results/delivery-contacts.png", fullPage: true });
+  const [chooser] = await Promise.all([admin.waitForEvent("filechooser"), admin.getByRole("button", { name: "엑셀 업로드" }).click()]);
+  await chooser.setFiles({ name: "contacts.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(await cbook.xlsx.writeBuffer()) });
   await expect(admin.getByRole("status").filter({ hasText: /새로 등록/ })).toContainText("1개 중 1개 새로 등록");
   await expect(admin.getByTestId("contacts")).toContainText("넥스트소프트");
 

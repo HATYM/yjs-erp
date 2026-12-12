@@ -5,7 +5,7 @@ import { toDbDate } from "@/lib/clock";
 import type { Db, Tx } from "@/lib/db";
 import { BusinessError } from "@/lib/errors";
 import { recordAudit } from "@/modules/audit";
-import type { ContactInput, NoteInput, ProductInput, SenderInput, UpdateNoteInput } from "../schema";
+import { contactSchema, type ContactInput, type NoteInput, type ProductInput, type SenderInput, type UpdateNoteInput } from "../schema";
 
 // 권한은 검사하지 않는다. actions.ts 의 authorizedAction 을 통해서만 호출할 것.
 type Context = { actorId: string };
@@ -215,17 +215,17 @@ export async function uploadContacts(db: Db, bytes: Uint8Array, file: string, ct
   const items: ContactInput[] = [];
   const skipped: number[] = [];
   for (const r of rows) {
-    const v = (k: keyof typeof H, max: number) => (r.values[H[k].replace(/\s+/g, "")] ?? "").trim().slice(0, max);
-    const c = { company: v("company", 200), address: v("address", 500), name: v("name", 100), title: v("title", 100), phone: v("phone", 50) };
-    if (c.company) items.push(c); else skipped.push(r.row);
+    const v = (k: keyof typeof H) => r.values[H[k].replace(/\s+/g, "")] ?? "";
+    const c = contactSchema.safeParse({ company: v("company"), address: v("address"), name: v("name"), title: v("title"), phone: v("phone") });
+    if (c.success) items.push(c.data); else skipped.push(r.row);
   }
-  if (!items.length) throw new BusinessError("EMPTY", "등록할 거래처가 없습니다. 회사명 열에 내용이 있는지 확인하세요.", "file");
+  if (!items.length) throw new BusinessError("EMPTY", `등록할 거래처가 없습니다. 다섯 칸(회사명·주소·담당자·직함·연락처)을 모두 채우고 연락처는 010-1234-5678 처럼 입력하세요.${skipped.length ? ` 확인할 줄: ${skipped.slice(0, 10).join(", ")}` : ""}`, "file");
   return db.$transaction(async (tx) => {
     const added = await tx.$executeRaw`
       INSERT INTO "DeliveryContact"(company, address, name, title, phone, source)
       SELECT company, address, name, title, phone, '엑셀' FROM jsonb_to_recordset(${JSON.stringify(items)}::jsonb) AS x(company text, address text, name text, title text, phone text)
       ON CONFLICT DO NOTHING`;
-    const summary = { file, rows: items.length, added, existed: items.length - added, noCompany: skipped.length };
+    const summary = { file, rows: items.length, added, existed: items.length - added, invalid: skipped.length, invalidRows: skipped.slice(0, 10) };
     await recordAudit(tx, { actorId: ctx.actorId, action: "IMPORT", entity: "DeliveryContact", entityId: randomUUID(), after: summary });
     return summary;
   }, { maxWait: 15_000, timeout: 120_000 });

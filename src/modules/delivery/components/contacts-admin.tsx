@@ -7,6 +7,7 @@ import { Field } from "@/components/ui/field";
 import { useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
 import { AddressSearch } from "./address-search";
+import { formatPhone, PHONE_PREFIX } from "../lib";
 import { addContactAction, addSenderAction, deleteContactsAction, deleteSenderAction, updateContactAction, updateSenderAction } from "../server/actions";
 
 type Contact = { id: string; company: string; address: string; name: string; title: string; phone: string; source: string; updated: string };
@@ -19,20 +20,22 @@ export function ContactForm({ item, cancelHref }: { item: Contact | null; cancel
   const router = useRouter();
   const [key, setKey] = useState(0);
   const [address, setAddress] = useState(item?.address ?? "");
-  const save = useAction(item ? updateContactAction : addContactAction, () => { setKey((k) => k + 1); setAddress(""); router.push(cancelHref); router.refresh(); });
+  const [phone, setPhone] = useState(item?.phone || PHONE_PREFIX);
+  const save = useAction(item ? updateContactAction : addContactAction, () => { setKey((k) => k + 1); setAddress(""); setPhone(PHONE_PREFIX); router.push(cancelHref); router.refresh(); });
   return (
     <form key={`${item?.id ?? "new"}-${key}`} noValidate className="flex flex-wrap items-start gap-2 px-[18px] py-3" aria-label="거래처 입력"
       onSubmit={(e) => { e.preventDefault(); void save.run({ ...Object.fromEntries(new FormData(e.currentTarget)), ...(item && { id: item.id }) }); }}>
-      <Field label="회사명" name="company" defaultValue={item?.company} error={save.fields.company} className="w-[220px]" />
+      <Field label="회사명" name="company" required defaultValue={item?.company} error={save.fields.company} className="w-[220px]" />
       <div className="flex min-w-[300px] flex-1 items-end gap-1.5">
-        <Field label="주소" name="address" value={address} onChange={(e) => setAddress(e.target.value)} error={save.fields.address} className="flex-1" />
+        <Field label="주소" name="address" required value={address} onChange={(e) => setAddress(e.target.value)} error={save.fields.address} className="flex-1" />
         <AddressSearch onPick={setAddress} />
       </div>
-      <Field label="담당자" name="name" defaultValue={item?.name} error={save.fields.name} className="w-[120px]" />
-      <Field label="직함" name="title" defaultValue={item?.title} error={save.fields.title} className="w-[100px]" />
-      <Field label="연락처" name="phone" defaultValue={item?.phone} error={save.fields.phone} className="w-[150px]" />
+      <Field label="담당자" name="name" required defaultValue={item?.name} error={save.fields.name} className="w-[120px]" />
+      <Field label="직함" name="title" required defaultValue={item?.title} error={save.fields.title} className="w-[100px]" />
+      <Field label="연락처" name="phone" required value={phone} inputMode="numeric" placeholder="010-1234-5678" onChange={(e) => setPhone(formatPhone(e.target.value))} error={save.fields.phone} className="w-[150px]" />
       <Button type="submit" variant="primary" className="mt-[22px]" disabled={save.busy}>{item ? "수정 저장" : "등록"}</Button>
       {item && <Button asChild className="mt-[22px]"><Link href={cancelHref}>취소</Link></Button>}
+      <p className="w-full text-xs text-muted">다섯 칸 모두 필수입니다. 연락처는 숫자만 입력하면 010-1234-5678 처럼 자동으로 - 가 붙습니다.</p>
       {save.error && !Object.keys(save.fields).length && <p role="alert" className="w-full text-[12.5px] text-danger">{save.error.message}</p>}
     </form>
   );

@@ -8,6 +8,7 @@ import { createNoteSchema, updateNoteSchema } from "@/modules/delivery/schema";
 import { getNote, listContacts, listNotes, listSenders, searchContacts, searchProducts } from "@/modules/delivery/server/queries";
 import { addContact, addProduct, addSender, backfillFromNotes, createNote, deleteContacts, deleteNote, deleteProducts, deleteSender, updateContact, updateNote, updateSender, uploadContacts, uploadProducts } from "@/modules/delivery/server/services";
 import { contactTemplate, productTemplate } from "@/modules/delivery/io/excel";
+import { contactSchema } from "@/modules/delivery/schema";
 import { app, close, owner, reset } from "./helpers";
 
 let ctx: { actorId: string };
@@ -61,10 +62,10 @@ describe("납품확인서", () => {
     await createNote(app, note({ receiverCompany: "가람대학교 ", noteDate: "2026-12-11" }), ctx); // 공백만 다르면 같은 거래처
     expect(await owner.deliveryContact.findMany({ select: { company: true, name: true, title: true, address: true, source: true } }))
       .toEqual([{ company: "가람대학교", name: "홍길동", title: "주임", address: "부산", source: "자동 등록" }]);
-    await addContact(app, { company: "넥스트", address: "서울", name: "김", title: "과장", phone: "02-1" }, ctx);
-    await expect(addContact(app, { company: "넥스트 ", address: "서울", name: "김", title: "과장", phone: "02-1" }, ctx)).rejects.toMatchObject({ code: "DUPLICATE" });
+    await addContact(app, contactSchema.parse({ company: "넥스트", address: "서울", name: "김", title: "과장", phone: "0212345678" }), ctx);
+    await expect(addContact(app, { company: "넥스트 ", address: "서울", name: "김", title: "과장", phone: "02-1234-5678" }, ctx)).rejects.toMatchObject({ code: "DUPLICATE" });
     const nx = (await searchContacts(app, "넥스트"))[0]!;
-    await updateContact(app, { id: nx.id, company: "넥스트", address: "서울 강남", name: "김", title: "부장", phone: "02-1" }, ctx);
+    await updateContact(app, { id: nx.id, company: "넥스트", address: "서울 강남", name: "김", title: "부장", phone: "02-1234-5678" }, ctx);
     await expect(updateContact(app, { id: nx.id, company: "가람대학교", address: "부산", name: "홍길동", title: "주임", phone: "" }, ctx)).rejects.toMatchObject({ code: "DUPLICATE" });
     expect((await searchContacts(app, "홍길")).map((c) => c.company)).toEqual(["가람대학교"]);
     expect((await searchContacts(app, "강남 부장")).map((c) => c.title)).toEqual(["부장"]);
@@ -74,11 +75,11 @@ describe("납품확인서", () => {
   });
 
   it("거래처 엑셀 양식으로 올리기: 회사명 없는 줄·이미 있는 거래처는 건너뜀", async () => {
-    await addContact(app, { company: "넥스트", address: "", name: "김", title: "", phone: "" }, ctx);
+    await addContact(app, { company: "넥스트", address: "서울", name: "김", title: "과장", phone: "010-1111-2222" }, ctx);
     const t = contactTemplate("2026-12-12");
-    const file = await toXlsx({ ...t, blankRows: 0, rows: [["넥스트", "", "김", "", ""], ["가람", "부산", "홍", "주임", "010"], ["", "주소만", "", "", ""], ["가람", "부산", "홍", "주임", "010"]] });
-    expect(await uploadContacts(app, file, "c.xlsx", ctx)).toMatchObject({ rows: 3, added: 1, existed: 2, noCompany: 1 });
-    expect(await owner.deliveryContact.findFirst({ where: { company: "가람" } })).toMatchObject({ title: "주임", phone: "010", source: "엑셀" });
+    const file = await toXlsx({ ...t, blankRows: 0, rows: [["넥스트", "서울", "김", "과장", "01011112222"], ["가람", "부산", "홍", "주임", "010 3333 4444"], ["", "주소만", "", "", ""], ["가람", "부산", "홍", "주임", "010-3333-4444"], ["다솜", "대구", "이", "", "010-5555-6666"], ["라온", "광주", "최", "대리", "010-12"]] });
+    expect(await uploadContacts(app, file, "c.xlsx", ctx)).toMatchObject({ rows: 3, added: 1, existed: 2, invalid: 3, invalidRows: [6, 8, 9] });
+    expect(await owner.deliveryContact.findFirst({ where: { company: "가람" } })).toMatchObject({ title: "주임", phone: "010-3333-4444", source: "엑셀" });
     await expect(uploadContacts(app, await toXlsx(productTemplate("2026-12-12")), "p.xlsx", ctx)).rejects.toMatchObject({ code: "FILE" });
   });
 

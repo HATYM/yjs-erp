@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { useAction } from "@/lib/use-action";
@@ -28,8 +28,9 @@ const UPLOADS = {
   },
   contacts: {
     action: uploadContactsAction, aria: "거래처 엑셀 파일", template: "/api/delivery/template/contacts", all: "/api/delivery/contacts",
-    hint: "엑셀 양식(회사명·주소·담당자·직함·연락처 열)에 입력해 올리세요. 회사명은 꼭 입력하고, 다섯 칸이 모두 같은 거래처는 건너뜁니다.",
-    done: (r: { rows: number; added: number; existed?: number }) => `${r.rows}개 중 ${r.added}개 새로 등록 (이미 있음 ${r.existed ?? 0})`,
+    hint: "엑셀 양식(회사명·주소·담당자·직함·연락처 열)에 입력해 올리세요. 다섯 칸 모두 필수이고 연락처는 010-1234-5678 (숫자만 써도 됨). 다섯 칸이 모두 같은 거래처는 건너뜁니다.",
+    done: (r: { rows: number; added: number; existed?: number; invalid?: number; invalidRows?: number[] }) =>
+      `${r.rows}개 중 ${r.added}개 새로 등록 (이미 있음 ${r.existed ?? 0})${r.invalid ? ` · 빈 칸·연락처 형식 때문에 건너뛴 줄 ${r.invalid}개(${r.invalidRows?.join(", ")}${r.invalid > (r.invalidRows?.length ?? 0) ? " 등" : ""}번째 줄)` : ""}`,
   },
 } as const;
 
@@ -39,6 +40,7 @@ export function UploadBox({ kind }: { kind: keyof typeof UPLOADS }) {
   const router = useRouter();
   const [msg, setMsg] = useState("");
   const [key, setKey] = useState(0);
+  const input = useRef<HTMLInputElement>(null);
   const up = useAction(u.action as typeof uploadProductsAction, (r) => { setMsg(u.done(r)); setKey((k) => k + 1); router.refresh(); });
   async function pick(f: File | undefined) {
     setMsg("");
@@ -51,7 +53,8 @@ export function UploadBox({ kind }: { kind: keyof typeof UPLOADS }) {
     <div className="flex flex-col gap-1.5 px-[18px] py-3">
       <div className="flex flex-wrap items-center gap-2">
         <Button asChild size="sm"><a href={u.template}>엑셀 양식</a></Button>
-        <label className="text-[13px]">Excel 올리기 <input key={key} type="file" accept=".xlsx" aria-label={u.aria} disabled={up.busy} onChange={(e) => void pick(e.target.files?.[0])} className="text-[13px]" /></label>
+        <Button size="sm" variant="primary" disabled={up.busy} onClick={() => input.current?.click()}>{up.busy ? "올리는 중…" : "엑셀 업로드"}</Button>
+        <input ref={input} key={key} type="file" accept=".xlsx" aria-label={u.aria} disabled={up.busy} onChange={(e) => void pick(e.target.files?.[0])} className="sr-only" tabIndex={-1} />
         <Button asChild size="sm"><a href={u.all}>전체 Excel 다운로드</a></Button>
       </div>
       <p className="text-xs text-muted">{u.hint}</p>

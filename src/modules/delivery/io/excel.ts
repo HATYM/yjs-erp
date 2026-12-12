@@ -64,7 +64,7 @@ const CONTACT_COLUMNS = [
 /** 거래처 등록 양식: 회사명은 필수, 나머지는 선택 */
 export function contactTemplate(today: string): SheetSpec {
   return {
-    title: "거래처 등록 양식", subtitle: [`${today} · 한 줄에 거래처(담당자) 하나. 회사명은 꼭 입력하세요. 다섯 칸이 모두 같은 거래처는 건너뜁니다.`],
+    title: "거래처 등록 양식", subtitle: [`${today} · 한 줄에 거래처(담당자) 하나. 다섯 칸 모두 필수, 연락처는 010-1234-5678 (숫자만 써도 됨). 다섯 칸이 모두 같은 거래처는 건너뜁니다.`],
     columns: [...CONTACT_COLUMNS], rows: [], blankRows: 200,
   };
 }

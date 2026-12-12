@@ -42,7 +42,7 @@ export default async function Page({ searchParams }: PageProps<"/delivery/contac
       </Panel>
       <Panel title="엑셀로 등록"><UploadBox kind="contacts" /></Panel>
       <Panel title={editing ? "거래처 수정" : "거래처 등록"}>
-        <ContactForm item={editing && { ...editing, updated: "" }} cancelHref={href({})} />
+        <ContactForm key={editing?.id ?? "new"} item={editing && { ...editing, updated: "" }} cancelHref={href({})} />
       </Panel>
       <Panel title="거래처 리스트" action={
         <div className="flex items-center gap-1.5 text-xs">
