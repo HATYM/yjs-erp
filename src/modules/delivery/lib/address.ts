@@ -2,7 +2,8 @@
  * 도로명주소 검색 API(business.juso.go.kr) 요청·응답 처리. 순수 함수.
  * API 는 특수문자·SQL 예약어가 들어간 검색어를 거부하므로 미리 지운다.
  */
-export type AddressHit = { road: string; jibun: string; zip: string; building: string };
+/** road: 도로명주소 전체(참고항목 포함), base: 참고항목을 뺀 기본주소(roadAddrPart1) */
+export type AddressHit = { road: string; base: string; jibun: string; zip: string; building: string };
 export type AddressPage = { total: number; page: number; hits: AddressHit[] };
 
 const RESERVED = /\b(OR|SELECT|INSERT|DELETE|UPDATE|CREATE|DROP|EXEC|UNION|FETCH|DECLARE|TRUNCATE)\b/gi;
@@ -26,16 +27,21 @@ const ERRORS: Record<string, string> = {
   E0015: "검색 결과가 너무 많습니다. 주소를 더 자세히 입력하세요.",
 };
 
-type Raw = { results?: { common?: { errorCode?: string; errorMessage?: string; totalCount?: string; currentPage?: string }; juso?: { roadAddr?: string; jibunAddr?: string; zipNo?: string; bdNm?: string }[] | null } };
+type Raw = { results?: { common?: { errorCode?: string; errorMessage?: string; totalCount?: string; currentPage?: string }; juso?: { roadAddr?: string; roadAddrPart1?: string; jibunAddr?: string; zipNo?: string; bdNm?: string }[] | null } };
 
 export function parseJuso(body: Raw): { ok: true; data: AddressPage } | { ok: false; message: string } {
   const common = body.results?.common;
   if (!common) return { ok: false, message: "주소 검색 서버의 응답을 읽지 못했습니다. 잠시 후 다시 시도하세요." };
   if (common.errorCode && common.errorCode !== "0")
     return { ok: false, message: ERRORS[common.errorCode] ?? `주소 검색 오류(${common.errorCode}): ${common.errorMessage ?? ""} 잠시 후 다시 시도하세요.` };
-  const hits = (body.results?.juso ?? []).map((j) => ({ road: j.roadAddr ?? "", jibun: j.jibunAddr ?? "", zip: j.zipNo ?? "", building: j.bdNm ?? "" })).filter((h) => h.road);
+  const hits = (body.results?.juso ?? []).map((j) => ({ road: j.roadAddr ?? "", base: (j.roadAddrPart1 || j.roadAddr) ?? "", jibun: j.jibunAddr ?? "", zip: j.zipNo ?? "", building: j.bdNm ?? "" })).filter((h) => h.road);
   return { ok: true, data: { total: Number(common.totalCount ?? 0) || 0, page: Number(common.currentPage ?? 1) || 1, hits } };
 }
 
-/** 고른 주소 + 상세주소(동·호수) */
-export const fullAddress = (road: string, detail: string) => [road.trim(), detail.trim()].filter(Boolean).join(" ");
+/** 저장 형식: (우편번호) 기본주소, 상세주소 (건물명). 빈 항목은 뺀다.
+ *  예) (08377) 서울특별시 구로구 디지털로33길 28, 1001호 (우림이비지센터1차) */
+export function fullAddress(hit: Pick<AddressHit, "zip" | "base" | "building">, detail: string) {
+  const zip = hit.zip.trim(), building = hit.building.trim();
+  const main = [hit.base.trim(), detail.trim()].filter(Boolean).join(", ");
+  return [zip && `(${zip})`, main, building && `(${building})`].filter(Boolean).join(" ");
+}

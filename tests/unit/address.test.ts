@@ -12,12 +12,20 @@ describe("도로명주소 검색", () => {
   });
 
   it("응답을 읽고, 오류 코드는 원인과 해결 방법으로 바꾼다", () => {
-    const ok = parseJuso({ results: { common: { errorCode: "0", totalCount: "12", currentPage: "1" }, juso: [{ roadAddr: "서울특별시 송파구 법원로8길 8", jibunAddr: "서울특별시 송파구 문정동 642", zipNo: "05854", bdNm: "SK V1" }] } });
-    expect(ok).toEqual({ ok: true, data: { total: 12, page: 1, hits: [{ road: "서울특별시 송파구 법원로8길 8", jibun: "서울특별시 송파구 문정동 642", zip: "05854", building: "SK V1" }] } });
+    const ok = parseJuso({ results: { common: { errorCode: "0", totalCount: "12", currentPage: "1" }, juso: [{ roadAddr: "서울특별시 송파구 법원로8길 8 (문정동, SK V1)", roadAddrPart1: "서울특별시 송파구 법원로8길 8", jibunAddr: "서울특별시 송파구 문정동 642", zipNo: "05854", bdNm: "SK V1" }] } });
+    expect(ok).toEqual({ ok: true, data: { total: 12, page: 1, hits: [{ road: "서울특별시 송파구 법원로8길 8 (문정동, SK V1)", base: "서울특별시 송파구 법원로8길 8", jibun: "서울특별시 송파구 문정동 642", zip: "05854", building: "SK V1" }] } });
     expect(parseJuso({ results: { common: { errorCode: "E0001", errorMessage: "승인되지 않은 KEY 입니다." } } })).toMatchObject({ ok: false, message: expect.stringContaining("JUSO_KEY") });
     expect(parseJuso({ results: { common: { errorCode: "E9999", errorMessage: "?" } } })).toMatchObject({ ok: false, message: expect.stringContaining("E9999") });
     expect(parseJuso({})).toMatchObject({ ok: false });
-    expect(fullAddress("서울 송파구 법원로8길 8 ", " 1302호")).toBe("서울 송파구 법원로8길 8 1302호");
+  });
+
+  it("주소는 (우편번호) 기본주소, 상세주소 (건물명) 으로 만든다", () => {
+    const hit = { zip: "08377", base: "서울특별시 구로구 디지털로33길 28", building: "우림이비지센터1차" };
+    expect(fullAddress(hit, " 1001호 ")).toBe("(08377) 서울특별시 구로구 디지털로33길 28, 1001호 (우림이비지센터1차)");
+    expect(fullAddress(hit, "")).toBe("(08377) 서울특별시 구로구 디지털로33길 28 (우림이비지센터1차)");
+    expect(fullAddress({ ...hit, building: "" }, "1001호")).toBe("(08377) 서울특별시 구로구 디지털로33길 28, 1001호");
+    // 기본주소가 없는 응답(roadAddrPart1 누락)은 roadAddr 를 쓴다
+    expect(parseJuso({ results: { common: { errorCode: "0", totalCount: "1" }, juso: [{ roadAddr: "도로 1", zipNo: "1" }] } })).toMatchObject({ ok: true, data: { hits: [{ base: "도로 1" }] } });
   });
 
   it("승인키는 서버에서만 보내고, 없으면 설정 안내", async () => {

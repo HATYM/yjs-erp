@@ -38,7 +38,7 @@ export function AddressSearch({ onPick, label = "주소 검색" }: { onPick: (ad
     setResult({ ...r.data, q: keyword, hits: page > 1 && result ? [...result.hits, ...r.data.hits] : r.data.hits });
   }
   function close() { setOpen(false); setPicked(null); setDetail(""); setError(""); }
-  function done() { if (picked) onPick(fullAddress(picked.road, detail)); close(); }
+  function done() { if (picked) onPick(fullAddress(picked, detail)); close(); }
 
   return (
     <>
@@ -84,6 +84,7 @@ export function AddressSearch({ onPick, label = "주소 검색" }: { onPick: (ad
               <form onSubmit={(e) => own(e, done)}>
                 <p className="rounded-md bg-sunk px-3 py-2 text-[13px]"><span className="mr-2 font-bold text-ar num">{picked.zip}</span>{picked.road}</p>
                 <input ref={detailBox} aria-label="상세주소" className={`${input} mt-3`} value={detail} placeholder="상세주소 (동·층·호수, 없으면 비워 두세요)" onChange={(e) => setDetail(e.target.value)} />
+                <p className="mt-2 text-[12.5px] text-muted">입력될 주소: <span className="text-ink" data-testid="address-preview">{fullAddress(picked, detail)}</span></p>
                 <div className="mt-3 flex gap-2">
                   <Button type="submit" variant="primary">주소 입력</Button>
                   <Button onClick={() => setPicked(null)}>다시 검색</Button>
