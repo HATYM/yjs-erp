@@ -1,3 +1,4 @@
+import Image from "next/image";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { isConfigured } from "@/lib/config";
@@ -11,8 +12,8 @@ export default async function LoginPage() {
   return (
     <main className="grid min-h-screen place-items-center p-4">
       <div className="w-full max-w-[360px] rounded-lg border border-line bg-surface p-6">
-        <div className="mb-5 flex items-center gap-2.5">
-          <span className="grid size-[30px] place-items-center rounded-[8px] bg-brand font-bold text-on-brand">YJ</span>
+        <div className="mb-5 flex flex-col items-start gap-2">
+          <div className="rounded-md bg-white px-2 py-1.5"><Image src="/logo.png" alt="용진솔루션 YONGJIN SOLUTION" width={180} height={38} /></div>
           <div><h1 className="text-[15px] font-bold">용진솔루션</h1><p className="text-[11px] text-muted">통합 업무 시스템</p></div>
         </div>
         {isConfigured() ? <LoginForm /> : <p role="status">시스템을 준비하고 있습니다. 데이터베이스 설정이 끝나면 로그인할 수 있습니다.</p>}
