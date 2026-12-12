@@ -52,6 +52,10 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
   await expect(page.getByLabel("담당자", { exact: true }).first()).toHaveValue("ACCOUNTING");
   await expect(page.getByLabel("연락처").first()).toHaveValue("010-1111-2222");
   await expect(page.getByLabel("회사 주소")).not.toBeEditable(); // 용진솔루션이면 기본 주소
+  // 작성 화면에서도 거래처 엑셀 양식·올리기(경리는 품목 없음)
+  await page.getByText("엑셀로 한 번에 등록").click();
+  await expect(page.getByLabel("거래처 엑셀 파일")).toBeVisible();
+  await expect(page.getByLabel("품목 엑셀 파일")).toHaveCount(0);
 
   await page.getByLabel("1행 SKU").fill("e2e-pn");
   await page.getByRole("option", { name: /E2E-PN-001/ }).click();

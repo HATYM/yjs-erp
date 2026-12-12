@@ -1,4 +1,5 @@
 "use client";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -188,7 +189,7 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
           {senders.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
           <option value="manual">직접입력</option>
         </select>
-        {senders.length === 0 && <p className="mt-1 text-xs text-muted">담당자 목록은 거래처 관리 › 보내는 담당자에서 추가합니다.</p>}
+        {senders.length === 0 && <p className="mt-1 text-xs text-danger">등록된 보내는 담당자가 없습니다. <Link className="underline" href="/delivery/contacts">거래처 관리 › 보내는 담당자</Link>에서 직원 이름·연락처를 추가하세요.</p>}
         {senderPick === "manual" && field("senderName", "담당자명 직접입력")}
         {err.senderName && senderPick !== "manual" && <p className="text-[12.5px] text-danger">{err.senderName}</p>}
         {field("senderPhone", "연락처")}
