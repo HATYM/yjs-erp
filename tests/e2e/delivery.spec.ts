@@ -30,12 +30,15 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
     await expect(admin.getByTestId("senders")).toContainText(name!);
   }
   // 주소 검색: 승인키(JUSO_KEY)가 없으면 원인과 해결 방법을 보여 주고 직접 입력할 수 있다
-  await admin.getByRole("button", { name: "주소 검색" }).click();
+  const cform = admin.getByRole("form", { name: "거래처 입력" });
+  await cform.getByRole("button", { name: "주소 검색" }).click();
   const dlg = admin.getByRole("dialog", { name: "주소 검색" });
   await expect(dlg.getByText("이렇게 검색해보세요!")).toBeVisible();
   await dlg.getByLabel("주소 검색어").fill("정자일로 95");
   await dlg.getByRole("button", { name: "검색" }).click();
   await expect(dlg.getByRole("alert")).toContainText("JUSO_KEY");
+  // 주소 창의 검색은 바깥 거래처 입력 폼을 제출하지 않는다(필수 칸 오류가 생기지 않음)
+  await expect(cform.getByText("회사명을(를) 입력하세요.")).toHaveCount(0);
   await admin.screenshot({ path: "test-results/delivery-address.png" });
   await dlg.getByRole("button", { name: "닫기" }).click();
   await expect(dlg).toHaveCount(0);
@@ -48,7 +51,6 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
   cws.getRow(4).values = ["넥스트소프트", "서울시 마포구 월드컵로 1", "박담당", "과장", "02-555-0000"];
   cws.getRow(5).values = ["", "회사명 없는 줄", "", "", ""];
   // 거래처 등록: 다섯 칸 필수, 연락처 010- 기본·숫자만 입력해도 하이픈
-  const cform = admin.getByRole("form", { name: "거래처 입력" });
   await expect(cform.getByLabel("연락처")).toHaveValue("010-");
   await cform.getByLabel("연락처").fill("01098765432");
   await expect(cform.getByLabel("연락처")).toHaveValue("010-9876-5432");

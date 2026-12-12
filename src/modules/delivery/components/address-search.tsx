@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { fullAddress, type AddressHit, type AddressPage } from "../lib/address";
@@ -10,7 +10,10 @@ const input = "w-full rounded-md border-2 border-line bg-sunk px-3 py-2.5 text-[
 /**
  * 도로명주소 검색 창(business.juso.go.kr). 고른 주소에 상세주소(동·호수)를 붙여 onPick 으로 넘긴다.
  * 승인키가 없거나 검색 서버가 응답하지 않으면 원인을 보여 주고, 주소 칸에 직접 입력할 수 있다.
+ * 창은 body 로 포털되지만 React 이벤트는 부모 컴포넌트로 전파되므로, 안쪽 form 의 submit 을 멈춰
+ * 바깥 form(거래처 입력 등)이 함께 제출되지 않게 한다.
  */
+const own = (e: FormEvent, run: () => void) => { e.preventDefault(); e.stopPropagation(); run(); };
 export function AddressSearch({ onPick, label = "주소 검색" }: { onPick: (address: string) => void; label?: string }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
@@ -50,7 +53,7 @@ export function AddressSearch({ onPick, label = "주소 검색" }: { onPick: (ad
             </div>
             {!picked ? (
               <>
-                <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); void search(1); }}>
+                <form className="flex gap-2" onSubmit={(e) => own(e, () => void search(1))}>
                   <input ref={box} aria-label="주소 검색어" className={input} value={q} placeholder="도로명, 지번, 건물명 검색" onChange={(e) => setQ(e.target.value)} />
                   <Button type="submit" variant="primary" className="shrink-0 px-4" disabled={busy}>{busy ? "검색 중…" : "검색"}</Button>
                 </form>
@@ -78,7 +81,7 @@ export function AddressSearch({ onPick, label = "주소 검색" }: { onPick: (ad
                 )}
               </>
             ) : (
-              <form onSubmit={(e) => { e.preventDefault(); done(); }}>
+              <form onSubmit={(e) => own(e, done)}>
                 <p className="rounded-md bg-sunk px-3 py-2 text-[13px]"><span className="mr-2 font-bold text-ar num">{picked.zip}</span>{picked.road}</p>
                 <input ref={detailBox} aria-label="상세주소" className={`${input} mt-3`} value={detail} placeholder="상세주소 (동·층·호수, 없으면 비워 두세요)" onChange={(e) => setDetail(e.target.value)} />
                 <div className="mt-3 flex gap-2">
