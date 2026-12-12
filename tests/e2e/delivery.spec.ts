@@ -149,6 +149,14 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
   await expect(page.getByLabel("회사 주소")).toHaveValue("서울시 마포구 월드컵로 1");
   await page.getByLabel("회사 주소").fill("서울시 마포구 월드컵로 2");
   await expect(page.getByTestId("paper-zoom")).toContainText("서울시 마포구 월드컵로 2");
+  // 회사명·담당자 모두 직접입력이면 담당자 이름으로 거래처 DB를 찾아 회사명·주소·연락처를 채운다
+  await expect(sender).toHaveValue("manual");
+  await page.getByLabel("담당자명 직접입력").fill("홍길");
+  await page.getByRole("listbox", { name: "거래처" }).getByRole("option", { name: /가람대학교/ }).click();
+  await expect(page.getByLabel("회사명 직접입력")).toHaveValue(/^가람대학교/);
+  await expect(page.getByLabel("회사 주소")).toHaveValue("서울시 강남구 테헤란로 1");
+  await expect(page.getByLabel("담당자명 직접입력")).toHaveValue("홍길동");
+  await page.screenshot({ path: "test-results/delivery-sender.png" });
   await page.getByLabel("1행 Description").fill("스토리지 2TB");
   await page.getByRole("option", { name: /E2E-PN-001/ }).click();
   await expect(page.getByLabel("1행 SKU")).toHaveValue("E2E-PN-001");

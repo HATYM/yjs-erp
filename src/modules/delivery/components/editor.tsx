@@ -196,7 +196,18 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
           <option value="manual">직접입력</option>
         </select>
         {senders.length === 0 && <p className="mt-1 text-xs text-danger">등록된 보내는 담당자가 없습니다. <Link className="underline" href="/delivery/contacts">거래처 관리 › 보내는 담당자</Link>에서 직원 이름·연락처를 추가하세요.</p>}
-        {senderPick === "manual" && field("senderName", "담당자명 직접입력")}
+        {senderPick === "manual" && d.companyMode === "manual" && (
+          // 회사명·담당자 모두 직접입력: 담당자 이름으로 거래처 DB를 찾아 회사명·회사 주소·연락처를 함께 채운다
+          <div>
+            <label className={label} htmlFor="f-senderName">담당자명 직접입력</label>
+            <Suggest<Contact> id="f-senderName" className={input} value={d.senderName} invalid={!!err.senderName} listLabel="거래처"
+              onChange={(v) => set({ senderName: v })} find={(q) => findContacts(q)} render={contactText}
+              onPick={(c) => set({ senderName: c.name, senderPhone: c.phone, senderCompany: c.company, senderAddress: c.address })} />
+            <p className="mt-1 text-xs text-muted">입력하면 거래처 DB에서 찾아 회사명·회사 주소·연락처를 불러옵니다.</p>
+            {err.senderName && <p className="text-[12.5px] text-danger">{err.senderName}</p>}
+          </div>
+        )}
+        {senderPick === "manual" && d.companyMode !== "manual" && field("senderName", "담당자명 직접입력")}
         {err.senderName && senderPick !== "manual" && <p className="text-[12.5px] text-danger">{err.senderName}</p>}
         {field("senderPhone", "연락처")}
         <Button size="sm" className="mt-2" onClick={() => set({ companyMode: "default", senderCompany: DEFAULT_SENDER.company, senderAddress: DEFAULT_SENDER.address })}>회사 기본값 복원</Button>
