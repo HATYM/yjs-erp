@@ -207,6 +207,8 @@ powershell -STA -ExecutionPolicy Bypass -File scripts/setup-production.ps1 -Ref 
 
 영업 › 회의록 메뉴(`/meetings`, 내부 회의: 주간·월간·분기·연간·수시)는 새 표 `Meeting`·`MeetingTask` 를 씁니다. 앱을 배포하기 **전에** '업데이트 배포'의 `-MigrateOnly` 로 마이그레이션 `00000000000012_meeting` 을 적용합니다(앱 계정 권한과 RLS 정책도 함께 들어갑니다). 새 환경 변수는 없습니다. 적용 전에 배포하면 회의록 화면만 오류가 나고 다른 화면은 그대로입니다.
 
+참석자 체크박스 목록(`MeetingMember`)은 마이그레이션 `00000000000013_meeting_member` 입니다. 같은 방법(`-MigrateOnly`)으로 먼저 적용한 뒤 배포하고, 회의록 › **참석자 목록** 화면에서 직원 이름을 쉼표로 한 번에 추가합니다. 이름은 저장소에 넣지 않습니다.
+
 ## 납품확인서 기존 데이터 옮기기 (NAS → 운영, 한 번)
 
 NAS 납품확인서 시스템(`\\192.168.50.10\delivery doc`)의 납품 이력과 품목 리스트를 옮긴다. 원본 계정·작업 로그는 옮기지 않는다.

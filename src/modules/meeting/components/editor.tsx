@@ -5,7 +5,7 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
-import { blankTask, filledTasks, KINDS, MAX_TASKS, METHODS, type EditorMeeting, type EditorTask } from "../lib";
+import { blankTask, filledTasks, hasAttendee, KINDS, MAX_TASKS, METHODS, toggleAttendees, type EditorMeeting, type EditorTask } from "../lib";
 import { createMeetingAction, updateMeetingAction } from "../server/actions";
 
 const ctl = "w-full rounded-sm border border-line bg-surface px-2.5 py-1.5 text-[13.5px] text-ink aria-invalid:border-danger";
@@ -23,7 +23,7 @@ function Row({ label, error, children, className }: { label: string; error?: str
 }
 
 /** 회의록 작성·수정 폼 */
-export function MeetingEditor({ initial, cancelHref }: { initial: EditorMeeting; cancelHref: string }) {
+export function MeetingEditor({ initial, cancelHref, members }: { initial: EditorMeeting; cancelHref: string; members: string[] }) {
   const router = useRouter();
   const [m, setM] = useState(initial);
   const editing = !!initial.id;
@@ -60,7 +60,22 @@ export function MeetingEditor({ initial, cancelHref }: { initial: EditorMeeting;
         </fieldset>
         <Row label="장소" error={err("place")} className="col-span-2">{(id) => <input id={id} className={ctl} value={m.place} placeholder={m.method === "대면" ? "본사 회의실 등" : "Teams, Zoom, 전화 등"} onChange={(e) => set("place", e.target.value)} />}</Row>
         <Row label="회의 제목" error={err("title")} className="col-span-full">{(id) => <input id={id} className={ctl} value={m.title} aria-invalid={!!err("title")} placeholder="예: 12월 2주차 영업 주간 회의" onChange={(e) => set("title", e.target.value)} />}</Row>
-        <Row label="참석자" error={err("attendees")} className="col-span-full">{(id) => <input id={id} className={ctl} value={m.attendees} placeholder="이름 직함, 쉼표로 구분" onChange={(e) => set("attendees", e.target.value)} />}</Row>
+        <fieldset className="col-span-full flex flex-col gap-1">
+          <legend className={cn(lbl, "mb-1")}>참석자 선택</legend>
+          {members.length === 0
+            ? <p className="text-[12.5px] text-muted">체크박스로 고를 참석자 목록이 없습니다. 회의록 목록의 &apos;참석자 목록&apos;에서 이름을 추가하세요.</p>
+            : (
+              <div className="flex flex-wrap gap-x-4 gap-y-1.5 py-1 text-[13.5px]" data-testid="attendee-checks">
+                <label className="flex items-center gap-1 font-medium"><input type="checkbox" checked={members.every((n) => hasAttendee(m.attendees, n))}
+                  onChange={(e) => set("attendees", toggleAttendees(m.attendees, members, e.target.checked, members))} />전체</label>
+                {members.map((n) => (
+                  <label key={n} className="flex items-center gap-1"><input type="checkbox" checked={hasAttendee(m.attendees, n)}
+                    onChange={(e) => set("attendees", toggleAttendees(m.attendees, [n], e.target.checked, members))} />{n}</label>
+                ))}
+              </div>
+            )}
+        </fieldset>
+        <Row label="참석자" error={err("attendees")} className="col-span-full">{(id) => <input id={id} className={ctl} value={m.attendees} placeholder="체크박스로 고르거나 직접 입력(쉼표로 구분)" onChange={(e) => set("attendees", e.target.value)} />}</Row>
       </section>
 
       <section className="flex flex-col gap-3 rounded-lg border border-line bg-surface p-[18px]">

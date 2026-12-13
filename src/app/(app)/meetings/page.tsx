@@ -31,7 +31,7 @@ export default async function Page({ searchParams }: PageProps<"/meetings">) {
     : <Link key={label} className={cn(act, page === list.page && label === String(page) && "border-brand bg-brand text-on-brand")} href={meetingHref(f, { page })}>{label}</Link>);
   return (
     <>
-      <PageHead sticky crumb="영업" title="회의록" action={canWrite && <Button asChild variant="primary"><Link href="/meetings/new">+ 회의록 작성</Link></Button>}>
+      <PageHead sticky crumb="영업" title="회의록" action={canWrite && <div className="flex gap-1.5"><Button asChild><Link href="/meetings/members">참석자 목록</Link></Button><Button asChild variant="primary"><Link href="/meetings/new">+ 회의록 작성</Link></Button></div>}>
         주간·월간·분기·연간·수시 내부 회의의 내용·결정 사항·할 일을 기록합니다. 전 직원이 함께 보고, 상세 화면에서 A4로 인쇄합니다.
       </PageHead>
       <Panel title="조회 조건">

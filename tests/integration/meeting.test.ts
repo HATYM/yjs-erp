@@ -1,9 +1,9 @@
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { seedBase } from "../../prisma/seed-data";
 import { parseMeetingFilter } from "@/modules/meeting/lib";
-import { createMeetingSchema, updateMeetingSchema } from "@/modules/meeting/schema";
-import { getMeeting, listMeetings } from "@/modules/meeting/server/queries";
-import { createMeeting, deleteMeeting, updateMeeting } from "@/modules/meeting/server/services";
+import { addMembersSchema, createMeetingSchema, updateMeetingSchema } from "@/modules/meeting/schema";
+import { getMeeting, listMeetings, listMembers } from "@/modules/meeting/server/queries";
+import { addMembers, createMeeting, deleteMeeting, deleteMember, updateMeeting, updateMember } from "@/modules/meeting/server/services";
 import { app, close, owner, reset } from "./helpers";
 
 let ctx: { actorId: string };
@@ -59,6 +59,22 @@ describe("회의록", () => {
     expect(await count({ q: "홍길동" })).toBe(2);
     expect(await count({ q: "100%" })).toBe(0);
     expect(await count({ open: "1" })).toBe(1);
+  });
+
+  it("참석자 목록: 여러 명 추가(중복 건너뜀), 순서·이름 수정, 중복 금지, 삭제가 감사 로그에", async () => {
+    expect(addMembersSchema.parse({ names: " 가참석,나참석\n\n다참석 " }).names).toEqual(["가참석", "나참석", "다참석"]);
+    expect(addMembersSchema.safeParse({ names: " , " }).success).toBe(false);
+    expect(await addMembers(app, ["가참석", "나참석"], ctx)).toEqual({ added: 2, existed: 0 });
+    expect(await addMembers(app, ["가참석 ", "다참석"], ctx)).toEqual({ added: 1, existed: 1 });
+    const [a, b, c] = await listMembers(app);
+    expect([a, b, c].map((m) => [m!.name, m!.sortOrder])).toEqual([["가참석", 1], ["나참석", 2], ["다참석", 3]]);
+    await updateMember(app, { id: c!.id, name: "다참석", sortOrder: 0 }, ctx);
+    expect((await listMembers(app))[0]!.name).toBe("다참석");
+    await expect(updateMember(app, { id: c!.id, name: "가참석", sortOrder: 0 }, ctx)).rejects.toMatchObject({ code: "DUPLICATE" });
+    await deleteMember(app, b!.id, ctx);
+    await expect(deleteMember(app, b!.id, ctx)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    expect((await listMembers(app)).map((m) => m.name)).toEqual(["다참석", "가참석"]);
+    expect((await owner.auditLog.findMany({ where: { entity: "MeetingMember" }, orderBy: { id: "asc" } })).map((l) => l.action)).toEqual(["CREATE", "CREATE", "CREATE", "UPDATE", "DELETE"]);
   });
 
   it("입력 검증과 DB 제약: 필수 칸, 시각 순서, 종류·방식, 앱 계정은 실제 삭제 불가", async () => {

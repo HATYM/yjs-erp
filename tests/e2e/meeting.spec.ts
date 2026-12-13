@@ -14,9 +14,37 @@ test("회의록: 영업 메뉴 순서, 작성(검증·할 일) → 보기·인�
   await expect(page.getByRole("heading", { name: "회의록", level: 1 })).toBeVisible();
   await expect(page.getByTestId("meetings")).toContainText("조회된 회의록이 없습니다.");
 
+  // 참석자 목록(체크박스): 여러 명을 쉼표로 한 번에 추가, 이미 있는 이름은 건너뜀, 순서 바꾸기
+  await page.getByRole("link", { name: "참석자 목록" }).click();
+  await expect(page.getByRole("heading", { name: "참석자 목록", level: 1 })).toBeVisible();
+  const addForm = page.getByRole("form", { name: "참석자 추가" });
+  await addForm.getByRole("button", { name: "추가" }).click();
+  await expect(addForm.getByText("추가할 이름을 입력하세요.")).toBeVisible();
+  await addForm.getByLabel("이름 (여러 명은 쉼표로 구분)").fill("가참석, SALES, 나참석");
+  await addForm.getByRole("button", { name: "추가" }).click();
+  await expect(addForm.getByRole("status")).toContainText("3명 추가");
+  await addForm.getByLabel("이름 (여러 명은 쉼표로 구분)").fill("sales, 다참석");
+  await addForm.getByRole("button", { name: "추가" }).click();
+  await expect(addForm.getByRole("status")).toContainText("1명 추가, 이미 있는 1명은 건너뜀");
+  await page.getByLabel("나참석 순서").fill("0");
+  await page.getByRole("row", { name: /나참석/ }).getByRole("button", { name: "저장" }).click();
+  await expect(page.getByTestId("members").getByRole("textbox", { name: /이름$/ }).first()).toHaveValue("나참석");
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "다참석 삭제" }).click();
+  await expect(page.getByLabel("다참석 이름")).toHaveCount(0);
+  await page.getByRole("link", { name: "회의록 목록" }).click();
+
   await page.getByRole("link", { name: "+ 회의록 작성" }).click();
   await expect(page.getByRole("heading", { name: "회의록 작성", level: 1 })).toBeVisible();
-  await expect(page.getByLabel("참석자")).toHaveValue("SALES"); // 로그인한 사람
+  const attendees = page.getByLabel("참석자", { exact: true });
+  await expect(attendees).toHaveValue("SALES"); // 로그인한 사람
+  const checks = page.getByTestId("attendee-checks");
+  await expect(checks.getByRole("checkbox", { name: "SALES" })).toBeChecked();
+  await checks.getByRole("checkbox", { name: "전체" }).check();
+  await expect(attendees).toHaveValue("나참석, 가참석, SALES"); // 목록 순서
+  await checks.getByRole("checkbox", { name: "가참석" }).uncheck();
+  await expect(checks.getByRole("checkbox", { name: "전체" })).not.toBeChecked();
+  await expect(attendees).toHaveValue("나참석, SALES");
   await expect(page.getByLabel("거래처")).toHaveCount(0); // 내부 회의만
   const form = page.getByRole("form", { name: "회의록 입력" });
   // 필수 칸·시각 순서·할 일 내용 검증
@@ -33,7 +61,7 @@ test("회의록: 영업 메뉴 순서, 작성(검증·할 일) → 보기·인�
   await page.getByLabel("화상").check();
   await page.getByLabel("장소").fill("Teams");
   await page.getByLabel("회의 제목").fill("E2E 12월 월간 영업 회의");
-  await page.getByLabel("참석자").fill("SALES, 홍길동 주임");
+  await attendees.fill("나참석, SALES, 홍길동 주임"); // 목록에 없는 사람은 직접 입력
   await page.getByLabel("안건").fill("용량 산정\n일정");
   await page.getByLabel("논의 내용").fill("현재 사용률 80%.\n내년 1분기 증설 희망.");
   await page.getByLabel("결정 사항").fill("12/20까지 견적 제출");

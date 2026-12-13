@@ -61,7 +61,7 @@ npm run check        # 타입 + 린트
 - `.env`와 실제 거래 데이터는 커밋하지 않는다.
 - 납품확인서(`modules/delivery`)는 NAS 납품확인서 시스템(192.168.50.10:8002, Flask)을 옮긴 것. 화면 배치·엑셀 양식(`io/template-data.ts`, 제품 3줄)은 원본을 따르되, 사용자 요청으로 제목·비고/Serial Number 열(`excel.ts` 의 `addRemarkColumn`)과 출력 옵션(용지 A4/A5 각각 용지 전체, 취급주의 이미지, 전표에 저장. 중앙 절취선 옵션은 없앰, `cutLine` 열은 남김)을 더했다. 인쇄 순서는 보내는 곳 → 납품품목 → 배송 정보 → 받는 곳. 품목이 한 장을 넘으면 인쇄·PDF 는 다음 장에 품목 표를 이어 싣고(배송·받는 곳은 마지막 장) 아래에 보내는 회사명·쪽 번호를 넣는다(`components/paper.tsx`, 엑셀은 3줄까지). 보내는 담당자 콤보박스는 `DeliverySender`(거래처 관리 화면에서 관리)에서 만들고 코드에 직원 이름·연락처를 넣지 않는다. 받는 곳·보내는 곳 불러오기는 `DeliveryContact`(거래처 DB, ERP `Partner` 와 별개, 등록 시 받는 곳 자동 추가). 기존 데이터는 `npm run delivery:import`(DEPLOY.md), `delivery.db` 는 저장소에 넣지 않는다.
 - 납품 이력은 soft delete, 품목(`Product`)은 실제 삭제(납품확인서는 품목명을 복사해 저장). P/N 유일성은 `lower(btrim(pn))` 함수 인덱스.
-- 회의록(`modules/meeting`, `/meetings`, 메뉴는 영업 › 납품확인서 다음)은 **내부 회의만** 다룬다(종류 주간·월간·분기·연간·수시, 거래처·거래처 참석자 없음). soft delete, 할 일(`MeetingTask`)은 수정 때 통째로 바꾼다. 조회 전원, 작성·수정 `meeting.write`(관리자·경리·영업), 삭제는 작성자 본인 또는 `meeting.delete`(관리자). 인쇄는 상세 화면 A4 세로(`components/print.tsx` 사본).
+- 회의록(`modules/meeting`, `/meetings`, 메뉴는 영업 › 납품확인서 다음)은 **내부 회의만** 다룬다(종류 주간·월간·분기·연간·수시, 거래처·거래처 참석자 없음). soft delete, 할 일(`MeetingTask`)은 수정 때 통째로 바꾼다. 조회 전원, 작성·수정 `meeting.write`(관리자·경리·영업), 삭제는 작성자 본인 또는 `meeting.delete`(관리자). 인쇄는 상세 화면 A4 세로(`components/print.tsx` 사본). 참석자 체크박스 목록은 `MeetingMember`(회의록 › 참석자 목록 화면에서 관리)에서 만들고 코드에 직원 이름을 넣지 않는다. 회의록에는 참석자를 글자로 저장한다.
 
 ## 작업 방식
 

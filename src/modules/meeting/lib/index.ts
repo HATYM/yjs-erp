@@ -67,3 +67,35 @@ export function taskState(t: { done: boolean; dueDate: string }, today: string):
 
 /** 인쇄 파일 이름: 2026-12-13 주간 회의록 제목 */
 export const meetingFileName = (meetingDate: string, kind: string, title: string) => `${meetingDate} ${kind} 회의록 ${title}`.replace(/[\\/:*?"<>|]/g, "_");
+
+/** 참석자 칸의 이름들(쉼표·줄바꿈으로 구분, 중복 제거) */
+export function splitNames(text: string): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const n of text.split(/[,\n]/).map((s) => s.trim()).filter(Boolean)) {
+    const k = n.toLowerCase();
+    if (!seen.has(k)) { seen.add(k); out.push(n); }
+  }
+  return out;
+}
+
+/**
+ * 참석자 체크박스를 켜거나 끈다. 목록 순서대로 앞에 두고, 직접 입력한 다른 이름은 뒤에 그대로 둔다.
+ * names 가 여러 개면 '전체' 체크박스.
+ */
+export function toggleAttendees(text: string, names: string[], on: boolean, members: string[]): string {
+  const key = (s: string) => s.trim().toLowerCase();
+  const current = splitNames(text);
+  const picked = new Set(current.map(key));
+  for (const n of names) {
+    if (on) picked.add(key(n));
+    else picked.delete(key(n));
+  }
+  const memberKeys = new Set(members.map(key));
+  const inList = members.filter((m) => picked.has(key(m)));
+  const others = current.filter((n) => !memberKeys.has(key(n)) && picked.has(key(n)));
+  return [...inList, ...others].join(", ");
+}
+
+/** 참석자 칸에 이 이름이 있는지 */
+export const hasAttendee = (text: string, name: string) => splitNames(text).some((n) => n.toLowerCase() === name.trim().toLowerCase());

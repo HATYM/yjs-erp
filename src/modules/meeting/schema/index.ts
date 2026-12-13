@@ -39,3 +39,15 @@ export const updateMeetingSchema = z.object({ ...meetingFields, id: z.uuid(), ve
 export const meetingIdSchema = z.object({ id: z.uuid() });
 export type MeetingInput = z.output<typeof createMeetingSchema>;
 export type UpdateMeetingInput = z.output<typeof updateMeetingSchema>;
+
+/** 참석자 목록: 쉼표·줄바꿈으로 여러 명을 한 번에 추가 */
+export const addMembersSchema = z.object({
+  names: z.string().max(2000, "2000자 이하로 입력하세요.").transform((v) => v.split(/[,\n]/).map((s) => s.trim()).filter(Boolean))
+    .pipe(z.array(z.string().max(50, "이름은 50자 이하로 입력하세요.")).min(1, "추가할 이름을 입력하세요.").max(100, "한 번에 100명까지 추가할 수 있습니다.")),
+});
+export const updateMemberSchema = z.object({
+  id: z.uuid(),
+  name: required("이름", 50),
+  sortOrder: z.coerce.number({ error: "순서는 숫자로 입력하세요." }).int("순서는 정수로 입력하세요.").min(0).max(9999),
+});
+export type UpdateMemberInput = z.output<typeof updateMemberSchema>;

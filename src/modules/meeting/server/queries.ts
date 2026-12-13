@@ -58,3 +58,8 @@ export async function getMeeting(db: Db, id: string) {
   };
 }
 export type Meeting = NonNullable<Awaited<ReturnType<typeof getMeeting>>>;
+
+/** 참석자 체크박스 목록(순서 → 이름) */
+export const listMembers = (db: Db) =>
+  db.meetingMember.findMany({ select: { id: true, name: true, sortOrder: true }, orderBy: [{ sortOrder: "asc" }, { name: "asc" }] });
+export type Member = Awaited<ReturnType<typeof listMembers>>[number];

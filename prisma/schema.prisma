@@ -417,3 +417,12 @@ model MeetingTask {
 
   @@unique([meetingId, seq])
 }
+
+/// 회의록 참석자 체크박스 목록(회의록 › 참석자 목록 화면에서 관리). 이름은 대소문자·앞뒤 공백 무시하고 유일(마이그레이션 13)
+model MeetingMember {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+}
