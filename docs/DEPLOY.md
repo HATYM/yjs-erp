@@ -167,6 +167,24 @@ node scripts/push-vercel-env.mjs <프로젝트> <팀> https://<접속 주소> .e
 
 승인키는 서버에서만 쓰고 브라우저로 보내지 않습니다. 저장소·대화에 붙여 넣지 마세요. 개발 PC 에서 시험하려면 `.env` 에 `JUSO_KEY=` 를 넣습니다.
 
+## 로그인 메일 인증 코드 (회사 메일 SMTP, 필수)
+
+모든 직원은 로그인할 때마다 비밀번호 다음에 **메일로 받은 6자리 코드**(5분 유효, 5번 틀리면 새 코드)를 입력합니다. 기기 기억(다음 로그인 건너뛰기)은 없습니다. 메일은 회사 Google Workspace 계정으로 보냅니다.
+
+**순서가 중요합니다.** SMTP 설정 없이 마이그레이션 `00000000000011_email_otp` 가 적용된 앱이 배포되면 아무도 로그인할 수 없습니다.
+
+1. **계정 이메일 확인**: 관리 › 사용자 목록의 이메일이 모두 본인이 실제로 받는 메일인지 확인합니다. 받을 수 없는 주소의 계정은 로그인할 수 없습니다(관리자 계정부터 확인).
+2. **보내는 계정 준비**: 발송용 Google Workspace 계정(예: `noreply@회사도메인`)에 2단계 인증을 켜고, https://myaccount.google.com/apppasswords 에서 **앱 비밀번호**(16자리)를 만듭니다. 관리 콘솔에서 앱 비밀번호가 막혀 있으면 Workspace 관리자가 허용합니다.
+3. **Vercel 환경 변수**: 담당자가 터미널에서 직접 넣습니다(값은 입력 창에 붙여 넣고, 저장소·대화에 남기지 않습니다).
+   ```powershell
+   npx vercel env add SMTP_HOST --environment production --project yjs-erp --scope hatym --force
+   ```
+   같은 방법으로 `SMTP_HOST`=`smtp.gmail.com`, `SMTP_PORT`=`465`, `SMTP_USER`=보내는 계정 주소, `MAIL_FROM`=`용진솔루션 <보내는 계정 주소>` 를 넣고, `SMTP_PASS`(앱 비밀번호)는 `--sensitive` 를 붙여 넣습니다.
+4. **DB 업데이트**: '업데이트 배포'의 `-MigrateOnly` 로 마이그레이션 `00000000000011_email_otp` 를 적용합니다.
+5. **배포** 후 로그인해 메일로 코드가 오는지 확인합니다. 코드 대신 "메일 서버 로그인에 실패했습니다" 가 나오면 `SMTP_USER`·`SMTP_PASS` 를, "인증 코드 메일을 보낼 수 없습니다" 가 나오면 빠진 변수를 확인하고 **Redeploy** 합니다.
+
+긴급히 메일 인증을 끄려면 owner 계정으로 `UPDATE "User" SET "twoFactorEnabled" = false;` 를 실행합니다(다시 켤 때는 `true`). 개발 PC(`npm run dev`)에서 `SMTP_*`·`MAIL_FROM` 을 넣지 않으면 메일 대신 개발 서버 터미널에 `[개발 메일]` 로 코드가 나옵니다. E2E 는 `MAIL_OUTBOX_DIR` 파일에서 코드를 읽습니다(Vercel 에서는 쓰지 않음).
+
 ## 관리자 임시 비밀번호 재발급
 
 관리자 비밀번호를 잊었거나 임시 비밀번호를 놓쳤을 때, DB 비밀번호와 관리자 이메일만 넣어 새 임시 비밀번호를 받습니다. 사이트 설정은 바뀌지 않습니다.

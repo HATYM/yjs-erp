@@ -63,6 +63,7 @@ export function Users({ users, selfId }: { users: UserList; selfId: string }) {
           <Field label="이메일" name="email" type="email" error={fields.email} className="w-[240px]" />
           <label className="flex flex-col gap-1 text-xs font-medium text-muted">권한<RoleSelect aria-label="권한" name="role" defaultValue="VIEWER" /></label>
           <Button type="submit" variant="primary" className="mt-[22px]" disabled={busy}>사용자 추가</Button>
+          <p className="w-full text-xs text-muted">로그인할 때마다 이 이메일로 인증 코드를 보냅니다. 본인이 실제로 받을 수 있는 회사 메일을 쓰세요.</p>
           {error && !Object.keys(fields).length && <p role="alert" className="w-full text-[12.5px] text-danger">{error.message}</p>}
         </form>
       </Panel>

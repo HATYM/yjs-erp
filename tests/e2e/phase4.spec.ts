@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import ExcelJS from "exceljs";
 import { expect, test } from "@playwright/test";
-import { login, panel } from "./helpers";
+import { login, panel, signIn } from "./helpers";
 
 test.describe.configure({ mode: "serial" });
 
@@ -107,9 +107,15 @@ test("설정: 관리자만, 사용자 추가 → 임시 비밀번호 → 강제 
 
   const user = await (await browser.newContext()).newPage();
   await user.goto("/login");
-  await user.getByLabel("이메일").fill("new@example.test");
-  await user.getByLabel("비밀번호").fill(temp);
-  await user.getByRole("button", { name: "로그인" }).click();
+  // 비밀번호 다음에 메일로 받은 인증 코드: 틀리면 원인과 할 일을 보여 준다
+  const code = await signIn(user, "new@example.test", temp, { submitCode: false });
+  await expect(user.getByRole("status")).toContainText("new@example.test 로 인증 코드를 보냈습니다");
+  await user.getByLabel("메일로 받은 인증 코드").fill(code === "000000" ? "111111" : "000000");
+  await user.getByRole("button", { name: "확인" }).click();
+  await expect(user.getByRole("form", { name: "인증 코드 입력" }).getByRole("alert")).toContainText("인증 코드가 맞지 않습니다");
+  await user.screenshot({ path: "test-results/login-code.png" });
+  await user.getByLabel("메일로 받은 인증 코드").fill(code);
+  await user.getByRole("button", { name: "확인" }).click();
   await expect(user.getByRole("heading", { name: "비밀번호 변경" })).toBeVisible();
   await user.goto("/ar");
   await expect(user.getByRole("heading", { name: "비밀번호 변경" })).toBeVisible();

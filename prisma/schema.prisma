@@ -190,6 +190,8 @@ model User {
   role               Role       @default(VIEWER)
   isActive           Boolean    @default(true)
   mustChangePassword Boolean    @default(true)
+  /// 메일 OTP 2단계 로그인. 모든 계정 true(직원 전원 적용)
+  twoFactorEnabled   Boolean    @default(true)
   createdAt          DateTime   @default(now()) @db.Timestamptz(3)
   updatedAt          DateTime   @updatedAt @db.Timestamptz(3)
   sessions           Session[]
@@ -200,6 +202,22 @@ model User {
   auditLogs          AuditLog[]
   deliveryCreated    DeliveryNote[] @relation("deliveryCreated")
   deliveryUpdated    DeliveryNote[] @relation("deliveryUpdated")
+  twoFactors         TwoFactor[]
+}
+
+/// Better Auth twoFactor 플러그인 표. OTP 만 쓰므로 비어 있다(플러그인이 코드 확인 때 조회).
+model TwoFactor {
+  id                      String    @id @default(uuid()) @db.Uuid
+  secret                  String
+  backupCodes             String
+  userId                  String    @db.Uuid
+  verified                Boolean   @default(true)
+  failedVerificationCount Int       @default(0)
+  lockedUntil             DateTime? @db.Timestamptz(3)
+  user                    User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([secret])
 }
 
 model Session {

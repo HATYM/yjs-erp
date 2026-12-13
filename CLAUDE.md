@@ -50,6 +50,7 @@ npm run check        # 타입 + 린트
 - `uuid` override 는 ExcelJS 4.4 의 취약점(GHSA-w5hq-g745-h8pq) 때문.
 - 원격 저장소(HATYM/yjs-erp)는 **공개**다. push 는 사용자가 요청할 때만 하고, 커밋 작성자는 GitHub 비공개 주소를 쓴다(로컬 설정됨).
 - `.env` 의 비밀번호를 화면·로그·대화에 출력하지 않는다.
+- 로그인은 메일 OTP 2단계(Better Auth `twoFactor`, 모든 직원 `User.twoFactorEnabled`, 매번, 기기 기억 없음). 메일은 `src/lib/mail.ts`(회사 Google Workspace SMTP, `SMTP_*`·`MAIL_FROM` 은 Vercel 에만). `/api/auth` 필터는 `src/lib/auth/handler.ts`(two-factor 는 send-otp·verify-otp 만, `trustDevice` 거부). 코드는 해시로 저장하고 감사 로그·응답에 넣지 않는다.
 - 목록 조건과 상세 패널의 열림 상태는 주소(searchParams)에 둔다. 값은 `lib/filter.ts` 로 검증한다.
 - 결제는 삭제하지 않고 취소한다(사유 필수). 전표는 soft delete.
 - 결제 수정은 기존 결제를 `수정: 사유`로 취소하고 새 결제를 만든다(`replacePayment`). 메모만 바뀌면 메모만 고친다. DB 트리거가 결제 행 변경을 막는다.
