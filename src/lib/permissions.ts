@@ -26,6 +26,10 @@ export const PERMISSIONS = {
   "delivery.delete": ADMIN,
   "contact.manage": ["ADMIN", "ACCOUNTING", "SALES"],
   "product.manage": ADMIN,
+  "meeting.read": ALL,
+  "meeting.write": ["ADMIN", "ACCOUNTING", "SALES"],
+  /** 남이 쓴 회의록 삭제. 작성자는 meeting.write 로 자기 것을 지울 수 있다 */
+  "meeting.delete": ADMIN,
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

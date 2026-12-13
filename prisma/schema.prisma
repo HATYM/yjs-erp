@@ -202,6 +202,8 @@ model User {
   auditLogs          AuditLog[]
   deliveryCreated    DeliveryNote[] @relation("deliveryCreated")
   deliveryUpdated    DeliveryNote[] @relation("deliveryUpdated")
+  meetingCreated     Meeting[]  @relation("meetingCreated")
+  meetingUpdated     Meeting[]  @relation("meetingUpdated")
   twoFactors         TwoFactor[]
 }
 
@@ -370,4 +372,48 @@ model DeliverySender {
   sortOrder Int      @default(0)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+}
+
+/// 내부 회의록(주간·월간·분기·연간·수시). 삭제는 soft delete
+model Meeting {
+  id             String        @id @default(uuid()) @db.Uuid
+  meetingDate    DateTime      @db.Date
+  startTime      String        @default("")
+  endTime        String        @default("")
+  kind           String
+  method         String
+  place          String        @default("")
+  title          String
+  attendees      String        @default("")
+  agenda         String        @default("")
+  discussion     String        @default("")
+  decisions      String        @default("")
+  nextDate       DateTime?     @db.Date
+  nextNote       String        @default("")
+  remark         String        @default("")
+  version        Int           @default(1)
+  createdBy      String        @db.Uuid
+  updatedBy      String        @db.Uuid
+  createdAt      DateTime      @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime      @updatedAt @db.Timestamptz(3)
+  deletedAt      DateTime?     @db.Timestamptz(3)
+  tasks          MeetingTask[]
+  creator        User          @relation("meetingCreated", fields: [createdBy], references: [id], onDelete: Restrict)
+  updater        User          @relation("meetingUpdated", fields: [updatedBy], references: [id], onDelete: Restrict)
+
+  @@index([meetingDate])
+}
+
+/// 회의록 할 일(내용·담당자·기한·완료). 회의록을 수정하면 통째로 바꾼다
+model MeetingTask {
+  id        String    @id @default(uuid()) @db.Uuid
+  meetingId String    @db.Uuid
+  seq       Int
+  content   String
+  owner     String    @default("")
+  dueDate   DateTime? @db.Date
+  done      Boolean   @default(false)
+  meeting   Meeting   @relation(fields: [meetingId], references: [id], onDelete: Restrict)
+
+  @@unique([meetingId, seq])
 }
