@@ -14,7 +14,11 @@ const input = "w-full rounded-md border-2 border-line bg-sunk px-3 py-2.5 text-[
  * 바깥 form(거래처 입력 등)이 함께 제출되지 않게 한다.
  */
 const own = (e: FormEvent, run: () => void) => { e.preventDefault(); e.stopPropagation(); run(); };
-export function AddressSearch({ onPick, label = "주소 검색" }: { onPick: (address: string) => void; label?: string }) {
+/**
+ * onSave 를 주면(거래처 관리) 상세주소 단계 버튼이 [저장][취소][돌아가기]가 된다.
+ * 저장은 고른 주소로 바로 저장하고, 검색 단계의 "현재 주소 그대로 저장"은 주소를 바꾸지 않고 저장한다(onSave(null)).
+ */
+export function AddressSearch({ onPick, onSave, current = "", label = "주소 검색" }: { onPick: (address: string) => void; onSave?: (address: string | null) => void; current?: string; label?: string }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState("");
   const [result, setResult] = useState<(AddressPage & { q: string }) | null>(null);
@@ -38,7 +42,14 @@ export function AddressSearch({ onPick, label = "주소 검색" }: { onPick: (ad
     setResult({ ...r.data, q: keyword, hits: page > 1 && result ? [...result.hits, ...r.data.hits] : r.data.hits });
   }
   function close() { setOpen(false); setPicked(null); setDetail(""); setError(""); }
-  function done() { if (picked) onPick(fullAddress(picked, detail)); close(); }
+  function done() {
+    if (!picked) return;
+    const address = fullAddress(picked, detail);
+    onPick(address);
+    onSave?.(address);
+    close();
+  }
+  function keep() { onSave?.(null); close(); }
 
   return (
     <>
@@ -79,16 +90,30 @@ export function AddressSearch({ onPick, label = "주소 검색" }: { onPick: (ad
                     {result.total > result.hits.length && <Button size="sm" className="mt-2 w-full" disabled={busy} onClick={() => void search(Math.floor(result.hits.length / 10) + 1, result.q)}>더 보기</Button>}
                   </div>
                 )}
+                {onSave && (
+                  <div className="mt-4 border-t border-line pt-3">
+                    <p className="text-[12.5px] text-muted">현재 주소: <span className="text-ink">{current.trim() || "없음"}</span></p>
+                    <Button size="sm" className="mt-2" disabled={!current.trim()} onClick={keep}>현재 주소 그대로 저장</Button>
+                  </div>
+                )}
               </>
             ) : (
               <form onSubmit={(e) => own(e, done)}>
                 <p className="rounded-md bg-sunk px-3 py-2 text-[13px]"><span className="mr-2 font-bold text-ar num">{picked.zip}</span>{picked.road}</p>
                 <input ref={detailBox} aria-label="상세주소" className={`${input} mt-3`} value={detail} placeholder="상세주소 (동·층·호수, 없으면 비워 두세요)" onChange={(e) => setDetail(e.target.value)} />
                 <p className="mt-2 text-[12.5px] text-muted">입력될 주소: <span className="text-ink" data-testid="address-preview">{fullAddress(picked, detail)}</span></p>
-                <div className="mt-3 flex gap-2">
-                  <Button type="submit" variant="primary">주소 입력</Button>
-                  <Button onClick={() => setPicked(null)}>다시 검색</Button>
-                </div>
+                {onSave ? (
+                  <div className="mt-3 flex gap-2">
+                    <Button type="submit" variant="primary">저장</Button>
+                    <Button onClick={close}>취소</Button>
+                    <Button onClick={() => setPicked(null)}>돌아가기</Button>
+                  </div>
+                ) : (
+                  <div className="mt-3 flex gap-2">
+                    <Button type="submit" variant="primary">주소 입력</Button>
+                    <Button onClick={() => setPicked(null)}>다시 검색</Button>
+                  </div>
+                )}
               </form>
             )}
           </div>

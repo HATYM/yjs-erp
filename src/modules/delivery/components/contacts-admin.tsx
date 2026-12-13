@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field } from "@/components/ui/field";
 import { useAction } from "@/lib/use-action";
@@ -22,19 +22,27 @@ export function ContactForm({ item, cancelHref }: { item: Contact | null; cancel
   const [address, setAddress] = useState(item?.address ?? "");
   const [phone, setPhone] = useState(item?.phone || PHONE_PREFIX);
   const save = useAction(item ? updateContactAction : addContactAction, () => { setKey((k) => k + 1); setAddress(""); setPhone(PHONE_PREFIX); router.push(cancelHref); router.refresh(); });
+  const form = useRef<HTMLFormElement>(null);
+  // 주소 검색 창의 [저장]: 고른 주소(null 이면 지금 주소)로 다른 칸과 함께 저장한다
+  function saveWith(next: string | null) {
+    if (!form.current) return;
+    const data = Object.fromEntries(new FormData(form.current));
+    void save.run({ ...data, address: next ?? address, ...(item && { id: item.id }) });
+  }
   return (
-    <form key={`${item?.id ?? "new"}-${key}`} noValidate className="flex flex-wrap items-start gap-2 px-[18px] py-3" aria-label="거래처 입력"
-      onSubmit={(e) => { e.preventDefault(); void save.run({ ...Object.fromEntries(new FormData(e.currentTarget)), ...(item && { id: item.id }) }); }}>
+    <form ref={form} key={`${item?.id ?? "new"}-${key}`} noValidate className="flex flex-wrap items-start gap-2 px-[18px] py-3" aria-label="거래처 입력"
+      onSubmit={(e) => { e.preventDefault(); saveWith(null); }}>
       <Field label="회사명" name="company" required defaultValue={item?.company} error={save.fields.company} className="w-[220px]" />
       <div className="flex min-w-[300px] flex-1 items-end gap-1.5">
         <Field label="주소" name="address" required value={address} onChange={(e) => setAddress(e.target.value)} error={save.fields.address} className="flex-1" />
-        <AddressSearch onPick={setAddress} />
+        <AddressSearch onPick={setAddress} onSave={saveWith} current={address} label={item ? "주소 검색·저장" : "주소 검색"} />
       </div>
       <Field label="담당자" name="name" required defaultValue={item?.name} error={save.fields.name} className="w-[120px]" />
       <Field label="직함" name="title" required defaultValue={item?.title} error={save.fields.title} className="w-[100px]" />
       <Field label="연락처" name="phone" required value={phone} inputMode="numeric" placeholder="010-1234-5678" onChange={(e) => setPhone(formatPhone(e.target.value))} error={save.fields.phone} className="w-[150px]" />
-      <Button type="submit" variant="primary" className="mt-[22px]" disabled={save.busy}>{item ? "수정 저장" : "등록"}</Button>
+      {!item && <Button type="submit" variant="primary" className="mt-[22px]" disabled={save.busy}>등록</Button>}
       {item && <Button asChild className="mt-[22px]"><Link href={cancelHref}>취소</Link></Button>}
+      {item && <p className="w-full text-xs font-medium text-ink">수정한 내용은 [주소 검색·저장] 창에서 저장합니다. 주소를 바꾸지 않으면 창 아래 [현재 주소 그대로 저장]을 누르세요.</p>}
       <p className="w-full text-xs text-muted">다섯 칸 모두 필수입니다. 연락처는 숫자만 입력하면 010-1234-5678 처럼 자동으로 - 가 붙습니다.</p>
       {save.error && !Object.keys(save.fields).length && <p role="alert" className="w-full text-[12.5px] text-danger">{save.error.message}</p>}
     </form>

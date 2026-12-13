@@ -39,6 +39,8 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
   await expect(dlg.getByRole("alert")).toContainText("JUSO_KEY");
   // 주소 창의 검색은 바깥 거래처 입력 폼을 제출하지 않는다(필수 칸 오류가 생기지 않음)
   await expect(cform.getByText("회사명을(를) 입력하세요.")).toHaveCount(0);
+  // 신규 입력 중 주소가 비어 있으면 '현재 주소 그대로 저장'은 누를 수 없다
+  await expect(dlg.getByRole("button", { name: "현재 주소 그대로 저장" })).toBeDisabled();
   await admin.screenshot({ path: "test-results/delivery-address.png" });
   await dlg.getByRole("button", { name: "닫기" }).click();
   await expect(dlg).toHaveCount(0);
@@ -63,6 +65,17 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
   await chooser.setFiles({ name: "contacts.xlsx", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", buffer: Buffer.from(await cbook.xlsx.writeBuffer()) });
   await expect(admin.getByRole("status").filter({ hasText: /새로 등록/ })).toContainText("1개 중 1개 새로 등록");
   await expect(admin.getByTestId("contacts")).toContainText("넥스트소프트");
+  // 거래처 수정: '수정 저장' 버튼 없이 주소 검색 창에서 저장(주소를 안 바꾸면 현재 주소 그대로 저장)
+  await admin.getByRole("link", { name: /넥스트소프트.* 수정$/ }).click();
+  await expect(cform.getByLabel("직함")).toHaveValue("과장");
+  await expect(cform.getByRole("button", { name: "수정 저장" })).toHaveCount(0);
+  await cform.getByLabel("직함").fill("차장");
+  await cform.getByRole("button", { name: "주소 검색·저장" }).click();
+  await expect(dlg.getByText("서울시 마포구 월드컵로 1")).toBeVisible();
+  await dlg.getByRole("button", { name: "현재 주소 그대로 저장" }).click();
+  await expect(dlg).toHaveCount(0);
+  await expect(cform.getByRole("button", { name: "등록", exact: true })).toBeVisible();
+  await expect(admin.getByTestId("contacts").getByRole("row", { name: /넥스트소프트/ })).toContainText("차장");
 
   const page = await login(browser, "accounting");
   // 왼쪽 메뉴: 영업 › 견적요청 · 견적서 아래 납품확인서
@@ -155,7 +168,7 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
   await expect(page.getByLabel("주소", { exact: true })).toHaveValue("서울시 강남구 테헤란로 1");
   await page.getByLabel("회사명", { exact: true }).last().fill("넥스트");
   await page.getByRole("listbox", { name: "거래처" }).getByRole("option", { name: /넥스트소프트/ }).click();
-  await expect(page.getByLabel("직함")).toHaveValue("과장");
+  await expect(page.getByLabel("직함")).toHaveValue("차장"); // 거래처 관리에서 과장 → 차장으로 수정함
   const sender = page.getByLabel("담당자", { exact: true }).first();
   await sender.selectOption("E2E영업");
   await expect(page.getByLabel("연락처").first()).toHaveValue("010-3333-4444");
