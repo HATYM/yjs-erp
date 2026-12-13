@@ -17,6 +17,8 @@ export async function signIn(page: Page, email: string, password: string, { subm
   await page.getByLabel("비밀번호").fill(password);
   await page.getByRole("button", { name: "로그인" }).click();
   await expect(page.getByRole("form", { name: "인증 코드 입력" })).toBeVisible();
+  // 코드 칸은 비어 있어야 한다(비밀번호가 남아 보이면 안 됨)
+  await expect(page.getByLabel("메일로 받은 인증 코드")).toHaveValue("");
   const code = await mailedCode(email);
   if (!submitCode) return code;
   await page.getByLabel("메일로 받은 인증 코드").fill(code);

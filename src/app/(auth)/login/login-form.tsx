@@ -30,6 +30,8 @@ export function LoginForm() {
   const [busy, setBusy] = useState(false);
   const [email, setEmail] = useState("");
   const [step, setStep] = useState<"password" | "code">("password");
+  // 코드 칸은 제어 입력(숫자만). 비밀번호 칸과 DOM 을 공유하면 입력한 비밀번호가 그대로 보이므로 form 에 key 를 따로 준다.
+  const [code, setCode] = useState("");
 
   async function sendCode(to: string) {
     const res = await post("/two-factor/send-otp", {});
@@ -48,6 +50,7 @@ export function LoginForm() {
     if (res?.ok) {
       if ((await read(res)).twoFactorRedirect) {
         setEmail(to);
+        setCode("");
         setStep("code");
         await sendCode(to);
         return setBusy(false);
@@ -65,7 +68,6 @@ export function LoginForm() {
 
   async function verify(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const code = String(new FormData(e.currentTarget).get("code") ?? "").replace(/\D/g, "");
     if (code.length !== 6) return setError("인증 코드는 숫자 6자리입니다. 메일의 코드를 그대로 입력하세요.");
     setBusy(true);
     setError("");
@@ -85,13 +87,14 @@ export function LoginForm() {
     setBusy(false);
   }
 
-  function restart() { setStep("password"); setError(""); setInfo(""); }
+  function restart() { setStep("password"); setCode(""); setError(""); setInfo(""); }
 
   if (step === "code")
     return (
-      <form method="post" onSubmit={verify} className="flex flex-col gap-3" aria-label="인증 코드 입력">
+      <form key="code" method="post" onSubmit={verify} className="flex flex-col gap-3" aria-label="인증 코드 입력" autoComplete="off">
         <p role="status" className="text-[13px] text-muted">{info || "메일로 인증 코드를 보내는 중입니다…"}</p>
-        <Field label="메일로 받은 인증 코드" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="숫자 6자리" required autoFocus />
+        <Field label="메일로 받은 인증 코드" name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="숫자 6자리" required autoFocus
+          value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} />
         <p role="alert" className="min-h-[1.2em] text-[12.5px] text-danger">{error}</p>
         <Button type="submit" variant="primary" disabled={busy}>{busy ? "확인 중…" : "확인"}</Button>
         <div className="flex gap-2">
@@ -103,7 +106,7 @@ export function LoginForm() {
     );
 
   return (
-    <form method="post" onSubmit={signIn} className="flex flex-col gap-3">
+    <form key="password" method="post" onSubmit={signIn} className="flex flex-col gap-3">
       <Field label="이메일" name="email" type="email" autoComplete="username" required defaultValue={email} />
       <Field label="비밀번호" name="password" type="password" autoComplete="current-password" required />
       <p role="alert" className="min-h-[1.2em] text-[12.5px] text-danger">{error}</p>
