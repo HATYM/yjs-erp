@@ -16,11 +16,13 @@ const th = "border-b border-line bg-sunk px-2.5 py-2 text-left text-[11.5px] fon
 const td = "border-b border-line px-2.5 py-1.5 [overflow-wrap:anywhere]";
 const withEdit = (base: string, key: string, id: string) => `${base}${base.includes("?") ? "&" : "?"}${key}=${id}`;
 
-export function ContactForm({ item, cancelHref }: { item: Contact | null; cancelHref: string }) {
+/** item: 수정할 거래처. from: 복사해 새로 등록할 거래처(값만 채우고 등록으로 저장). */
+export function ContactForm({ item, from = null, cancelHref }: { item: Contact | null; from?: Contact | null; cancelHref: string }) {
+  const init = item ?? from;
   const router = useRouter();
   const [key, setKey] = useState(0);
-  const [address, setAddress] = useState(item?.address ?? "");
-  const [phone, setPhone] = useState(item?.phone || PHONE_PREFIX);
+  const [address, setAddress] = useState(init?.address ?? "");
+  const [phone, setPhone] = useState(init?.phone || PHONE_PREFIX);
   const save = useAction(item ? updateContactAction : addContactAction, () => { setKey((k) => k + 1); setAddress(""); setPhone(PHONE_PREFIX); router.push(cancelHref); router.refresh(); });
   const form = useRef<HTMLFormElement>(null);
   // 주소 검색 창의 [저장]: 고른 주소(null 이면 지금 주소)로 다른 칸과 함께 저장한다
@@ -32,16 +34,17 @@ export function ContactForm({ item, cancelHref }: { item: Contact | null; cancel
   return (
     <form ref={form} key={`${item?.id ?? "new"}-${key}`} noValidate className="flex flex-wrap items-start gap-2 px-[18px] py-3" aria-label="거래처 입력"
       onSubmit={(e) => { e.preventDefault(); saveWith(null); }}>
-      <Field label="회사명" name="company" required defaultValue={item?.company} error={save.fields.company} className="w-[220px]" />
+      <Field label="회사명" name="company" required defaultValue={init?.company} error={save.fields.company} className="w-[220px]" />
       <div className="flex min-w-[300px] flex-1 items-end gap-1.5">
         <Field label="주소" name="address" required value={address} onChange={(e) => setAddress(e.target.value)} error={save.fields.address} className="flex-1" />
         <AddressSearch onPick={setAddress} onSave={saveWith} current={address} label={item ? "주소 검색·저장" : "주소 검색"} />
       </div>
-      <Field label="담당자" name="name" required defaultValue={item?.name} error={save.fields.name} className="w-[120px]" />
-      <Field label="직함" name="title" required defaultValue={item?.title} error={save.fields.title} className="w-[100px]" />
+      <Field label="담당자" name="name" required defaultValue={init?.name} error={save.fields.name} className="w-[120px]" />
+      <Field label="직함" name="title" required defaultValue={init?.title} error={save.fields.title} className="w-[100px]" />
       <Field label="연락처" name="phone" required value={phone} inputMode="numeric" placeholder="010-1234-5678" onChange={(e) => setPhone(formatPhone(e.target.value))} error={save.fields.phone} className="w-[150px]" />
       {!item && <Button type="submit" variant="primary" className="mt-[22px]" disabled={save.busy}>등록</Button>}
-      {item && <Button asChild className="mt-[22px]"><Link href={cancelHref}>취소</Link></Button>}
+      {init && <Button asChild className="mt-[22px]"><Link href={cancelHref}>취소</Link></Button>}
+      {from && <p className="w-full text-xs font-medium text-ink">{from.company} {from.name} 거래처를 복사했습니다. 바꿀 칸을 고친 뒤 등록하세요.</p>}
       {item && <p className="w-full text-xs font-medium text-ink">수정한 내용은 [주소 검색·저장] 창에서 저장합니다. 주소를 바꾸지 않으면 창 아래 [현재 주소 그대로 저장]을 누르세요.</p>}
       <p className="w-full text-xs text-muted">다섯 칸 모두 필수입니다. 연락처는 숫자만 입력하면 010-1234-5678 처럼 자동으로 - 가 붙습니다.</p>
       {save.error && !Object.keys(save.fields).length && <p role="alert" className="w-full text-[12.5px] text-danger">{save.error.message}</p>}
@@ -83,6 +86,7 @@ export function ContactTable({ rows, editBase, canDelete }: { rows: Contact[]; e
                   <td className={cn(td, "whitespace-nowrap")}>
                     <div className="flex gap-1">
                       <Button asChild size="sm"><Link href={withEdit(editBase, "edit", r.id)} aria-label={`${who} 수정`}>수정</Link></Button>
+                      <Button asChild size="sm"><Link href={withEdit(editBase, "copy", r.id)} aria-label={`${who} 복사`}>복사</Link></Button>
                       {canDelete && <Button size="sm" variant="danger" aria-label={`${who} 삭제`} disabled={del.busy} onClick={() => remove([r.id])}>삭제</Button>}
                     </div>
                   </td>

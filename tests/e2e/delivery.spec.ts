@@ -76,6 +76,17 @@ test("납품확인서: 영업 메뉴에서 열기, 품목 자동완성, 등록 �
   await expect(dlg).toHaveCount(0);
   await expect(cform.getByRole("button", { name: "등록", exact: true })).toBeVisible();
   await expect(admin.getByTestId("contacts").getByRole("row", { name: /넥스트소프트/ })).toContainText("차장");
+  // 복사: 그 거래처 값을 채운 새 등록 화면, 바꿔서 등록하면 원본은 그대로
+  await admin.getByRole("link", { name: /넥스트소프트.* 복사$/ }).click();
+  await expect(admin.getByText("거래처 등록 (복사)")).toBeVisible();
+  await expect(cform.getByLabel("회사명")).toHaveValue("넥스트소프트");
+  await expect(cform.getByLabel("주소", { exact: true })).toHaveValue("서울시 마포구 월드컵로 1");
+  await expect(cform.getByLabel("연락처")).toHaveValue("02-555-0000");
+  await cform.getByLabel("회사명").fill("복사상사");
+  await cform.getByRole("button", { name: "등록", exact: true }).click();
+  await expect(admin.getByText("거래처 등록 (복사)")).toHaveCount(0);
+  await expect(admin.getByTestId("contacts").getByRole("row", { name: /복사상사/ })).toContainText("차장");
+  await expect(admin.getByTestId("contacts").getByRole("row", { name: /넥스트소프트/ })).toHaveCount(1);
 
   const page = await login(browser, "accounting");
   // 왼쪽 메뉴: 영업 › 견적요청 · 견적서 아래 납품확인서

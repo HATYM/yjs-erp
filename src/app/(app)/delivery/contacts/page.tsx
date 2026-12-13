@@ -31,6 +31,9 @@ export default async function Page({ searchParams }: PageProps<"/delivery/contac
   };
   const editId = uuidOrEmpty(p.edit);
   const editing = editId ? await db.deliveryContact.findUnique({ where: { id: editId } }) : null;
+  // ?copy=ID: 그 거래처 값을 채운 새 등록 화면
+  const copyId = editing ? "" : uuidOrEmpty(p.copy);
+  const copying = copyId ? await db.deliveryContact.findUnique({ where: { id: copyId } }) : null;
   const canDelete = can(user.role, "delivery.delete");
   return (
     <>
@@ -41,8 +44,9 @@ export default async function Page({ searchParams }: PageProps<"/delivery/contac
         <SenderList rows={senders} editId={uuidOrEmpty(p.sender)} base={href({})} canDelete={canDelete} />
       </Panel>
       <Panel title="엑셀로 등록"><UploadBox kind="contacts" /></Panel>
-      <Panel title={editing ? "거래처 수정" : "거래처 등록"}>
-        <ContactForm key={editing?.id ?? "new"} item={editing && { ...editing, updated: "" }} cancelHref={href({})} />
+      <Panel title={editing ? "거래처 수정" : copying ? "거래처 등록 (복사)" : "거래처 등록"}>
+        <ContactForm key={editing?.id ?? (copying ? `copy-${copying.id}` : "new")} item={editing && { ...editing, updated: "" }}
+          from={copying && { ...copying, updated: "" }} cancelHref={href({})} />
       </Panel>
       <Panel title="거래처 리스트" action={
         <div className="flex items-center gap-1.5 text-xs">
