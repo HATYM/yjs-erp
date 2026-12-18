@@ -127,22 +127,35 @@ export async function sendRfq(db: Db, input: SendRfqInput, ctx: Context, send: S
 const DUP = (email: string) => new BusinessError("DUPLICATE", `이미 목록에 있는 이메일입니다(${email}). 목록에서 수정하세요.`, "email");
 const VGONE = () => new BusinessError("NOT_FOUND", "없는 업체입니다. 목록을 새로 고치세요.");
 
-/** 여러 업체를 목록 끝에 차례로 추가한다. 이미 있는 이메일은 건너뛴다 */
+/**
+ * 붙여 넣은 업체를 목록에 넣는다. 같은 이메일이 있으면 그 업체의 구분·이름·담당자·직함을 새 값으로 고치고 다시 사용으로 바꾼다.
+ * 새 업체는 목록 끝에 붙인다.
+ */
 export async function addVendors(db: Db, vendors: VendorData[], ctx: Context) {
   return db.$transaction(async (tx) => {
     const [top] = await tx.$queryRaw<{ next: number }[]>`SELECT coalesce(max("sortOrder"), 0)::int + 1 AS next FROM "RfqVendor"`;
     let order = top!.next;
-    const added: string[] = [], existed: string[] = [];
+    const added: string[] = [], updated: string[] = [], same: string[] = [];
+    const seen = new Set<string>();
     for (const v of vendors) {
-      const rows = await tx.$queryRaw<{ id: string }[]>`
-        INSERT INTO "RfqVendor"(id, sourcing, name, contact, title, email, "sortOrder", "updatedAt")
-        VALUES (gen_random_uuid(), ${v.sourcing}, ${v.name}, ${v.contact}, ${v.title}, ${v.email}, ${order}, now())
-        ON CONFLICT ((lower(btrim(email)))) DO NOTHING RETURNING id::text`;
-      if (!rows[0]) { existed.push(v.name); continue; }
-      await recordAudit(tx, { actorId: ctx.actorId, action: "CREATE", entity: "RfqVendor", entityId: rows[0].id, after: v });
-      added.push(v.name); order++;
+      const key = v.email.trim().toLowerCase();
+      if (seen.has(key)) continue; // 붙여 넣은 표 안의 중복은 처음 것만
+      seen.add(key);
+      const [old] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text FROM "RfqVendor" WHERE lower(btrim(email)) = ${key} FOR UPDATE`;
+      if (old) {
+        const before = (await tx.rfqVendor.findUnique({ where: { id: old.id } }))!;
+        const changed = before.sourcing !== v.sourcing || before.name !== v.name || before.contact !== v.contact || before.title !== v.title || !before.isActive;
+        if (!changed) { same.push(v.name); continue; }
+        const after = await tx.rfqVendor.update({ where: { id: old.id }, data: { sourcing: v.sourcing, name: v.name, contact: v.contact, title: v.title, isActive: true } });
+        await recordAudit(tx, { actorId: ctx.actorId, action: "UPDATE", entity: "RfqVendor", entityId: old.id, before, after });
+        updated.push(v.name);
+        continue;
+      }
+      const row = await tx.rfqVendor.create({ data: { ...v, email: key, sortOrder: order++ } });
+      await recordAudit(tx, { actorId: ctx.actorId, action: "CREATE", entity: "RfqVendor", entityId: row.id, after: v });
+      added.push(v.name);
     }
-    return { added: added.length, existed };
+    return { added: added.length, updated, same: same.length };
   });
 }
 

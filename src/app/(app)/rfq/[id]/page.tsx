@@ -49,7 +49,14 @@ export default async function Page({ params, searchParams }: PageProps<"/rfq/[id
         </div>}>
         {[r.rfqNo, r.dueDate && `회신 기한 ${r.dueDate}`, `작성 ${r.creatorName}`].filter(Boolean).join(" · ")}
       </PageHead>
-      {one(p.saved) === "1" && <p role="status" className="rounded-lg border border-ok bg-ok-tint px-[18px] py-3 text-ok">저장했습니다. 아래에서 업체를 골라 견적요청 메일을 보내세요.</p>}
+      {one(p.saved) === "1" && one(p.sendError) !== "1" && <p role="status" className="rounded-lg border border-ok bg-ok-tint px-[18px] py-3 text-ok">저장했습니다. 아래에서 업체를 골라 견적요청 메일을 보내세요.</p>}
+      {one(p.sendError) === "1" && <p role="alert" className="rounded-lg border border-danger bg-danger-tint px-[18px] py-3 text-danger">저장은 했지만 메일을 보내지 못했습니다. 업체 목록이 바뀌었을 수 있습니다. 아래에서 업체를 다시 골라 보내세요.</p>}
+      {/^\d+$/.test(one(p.sent) ?? "") && (() => {
+        const ok = Number(one(p.sent)), bad = /^\d+$/.test(one(p.failed) ?? "") ? Number(one(p.failed)) : 0;
+        return <p role="status" data-testid="send-result" className={cn("rounded-lg border px-[18px] py-3", bad ? "border-danger bg-danger-tint text-danger" : "border-ok bg-ok-tint text-ok")}>
+          저장하고 {ok}곳에 견적요청 메일을 보냈습니다.{bad > 0 && ` ${bad}곳은 보내지 못했습니다. 아래 발송 기록에서 원인을 보고 '실패한 곳 다시 고르기'로 다시 보내세요.`}
+        </p>;
+      })()}
       <Panel title={`품목 ${r.lines.length}줄`}>
         <div className="overflow-auto">
           <table className="w-full min-w-[760px] text-center text-[12.5px]" data-testid="rfq-items">

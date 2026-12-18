@@ -34,7 +34,9 @@ type Sent = { to: string; subject: string; text: string; replyTo?: string; attac
 describe("견적 업체 목록", () => {
   it("붙여넣기 일괄 등록: 이메일 소문자, 같은 이메일은 건너뜀, 수정·중복 거부, 보낸 업체는 삭제 불가", async () => {
     expect((await listVendors(app, { activeOnly: false })).map((x) => [x.sourcing, x.name, x.email])).toEqual([["국내", "가업체", "a@example.test"], ["국내", "다업체", "c@example.test"], ["해외", "나업체", "b@example.test"]]);
-    expect(await addVendors(app, addVendorsSchema.parse({ vendors: [{ sourcing: "국내", name: "가업체2", email: "a@EXAMPLE.test " }, { sourcing: "해외", name: "라업체", email: "d@example.test" }] }).vendors, ctx)).toEqual({ added: 1, existed: ["가업체2"] });
+    expect(await addVendors(app, addVendorsSchema.parse({ vendors: [{ sourcing: "국내", name: "가업체2", email: "a@EXAMPLE.test " }, { sourcing: "해외", name: "라업체", email: "d@example.test" }] }).vendors, ctx)).toEqual({ added: 1, updated: ["가업체2"], same: 0 });
+    expect((await listVendors(app, { activeOnly: false })).find((x) => x.email === "a@example.test")).toMatchObject({ name: "가업체2", contact: "" });
+    expect(await addVendors(app, addVendorsSchema.parse({ vendors: [{ sourcing: "국내", name: "가업체2", email: "a@example.test" }] }).vendors, ctx)).toEqual({ added: 0, updated: [], same: 1 });
     await expect(updateVendor(app, updateVendorSchema.parse({ id: v["다업체"], sourcing: "국내", name: "다업체", contact: "", title: "", email: "b@example.test", isActive: true }), ctx)).rejects.toMatchObject({ code: "DUPLICATE" });
     await updateVendor(app, updateVendorSchema.parse({ id: v["다업체"], sourcing: "해외", name: "다업체", contact: "이영희", title: "대리", email: "c@example.test", isActive: false }), ctx);
     expect((await listVendors(app, { activeOnly: true })).map((x) => x.name)).not.toContain("다업체");
@@ -61,7 +63,9 @@ describe("견적요청 저장", () => {
     expect(await getRfq(app, r.id)).toBeNull();
     expect((await owner.auditLog.findMany({ where: { entityId: r.id }, orderBy: { id: "asc" } })).map((l) => l.action)).toEqual(["CREATE", "UPDATE", "DELETE"]);
   });
-  it("검증: 품목 없음, 수량 오류, 제품명·P/N 없음", () => {
+  it("검증: 품목 없음, 수량 오류, 제품명·P/N 없음, 제목 OOO, Condition 정리", () => {
+    expect(createRfqSchema.safeParse({ title: "[견적요청_용진솔루션] 제조사_OOO", lines: [{ itemName: "a", quantity: "1" }] }).success).toBe(false);
+    expect(createRfqSchema.parse({ title: "x", lines: [{ condition: "refur,new", itemName: "a", quantity: "1" }] }).lines[0]!.condition).toBe("New, Refur");
     expect(createRfqSchema.safeParse({ title: "x", lines: [] }).success).toBe(false);
     for (const line of [{ itemName: "a", quantity: "0" }, { itemName: "a", quantity: "1.5" }, { condition: "New", quantity: "1" }])
       expect(createRfqSchema.safeParse({ title: "x", lines: [line] }).success).toBe(false);

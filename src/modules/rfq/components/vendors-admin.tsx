@@ -20,7 +20,7 @@ function AddVendors() {
   const [preview, setPreview] = useState<{ vendors: VendorInput[]; errors: string[] } | null>(null);
   const [done, setDone] = useState("");
   const { busy, error, run } = useAction(addVendorsAction, (r) => {
-    setDone(`${r.added}곳을 추가했습니다.${r.existed.length ? ` 이미 있는 이메일이라 건너뛴 곳: ${r.existed.join(", ")}` : ""}`);
+    setDone([`${r.added}곳을 추가했습니다.`, r.updated.length ? `같은 이메일이 있어 내용을 고친 곳: ${r.updated.join(", ")}.` : "", r.same ? `바뀐 것 없음 ${r.same}곳.` : ""].filter(Boolean).join(" "));
     setText(""); setPreview(null); router.refresh();
   });
   const read = (t: string) => { setText(t); setDone(""); setPreview(t.trim() ? parsePastedVendors(t) : null); };
@@ -28,7 +28,7 @@ function AddVendors() {
     <Panel title="업체 추가 (엑셀 표 붙여넣기)">
       <form aria-label="업체 추가" className="flex flex-col gap-2 px-[18px] py-3" onSubmit={(e) => { e.preventDefault(); if (preview?.vendors.length) void run({ vendors: preview.vendors }); }}>
         <label className="flex flex-col gap-1 text-xs font-medium text-muted">
-          엑셀에서 <b className="text-ink">구분 · 업체 · 담당자 · 직함 · 이메일</b> 열을 복사해 붙여 넣으세요. 첫 줄 머리글은 있어도 없어도 됩니다. 구분은 국내 또는 해외.
+          엑셀에서 <b className="text-ink">구분 · 업체 · 담당자 · 직함 · 이메일</b> 열을 복사해 붙여 넣으세요. 첫 줄 머리글은 있어도 없어도 됩니다. 구분은 국내 또는 해외. 이미 있는 이메일은 새 내용으로 고칩니다.
           <textarea aria-label="업체 표 붙여넣기" rows={5} value={text} onChange={(e) => read(e.target.value)} placeholder={"국내\t업체명\t담당자\t팀장\tname@company.co.kr"}
             className="num rounded-md border-2 border-dashed border-ar/50 bg-ar-tint/30 px-3 py-2 text-[12.5px] text-ink focus:border-ar focus:outline-none" />
         </label>
@@ -40,7 +40,7 @@ function AddVendors() {
         )}
         {error && <p role="alert" className="text-[12.5px] text-danger">{error.message}</p>}
         {done && <p role="status" className="text-[12.5px] text-ok">{done}</p>}
-        <Button type="submit" variant="primary" className="self-start" disabled={busy || !preview?.vendors.length}>{busy ? "추가 중…" : `${preview?.vendors.length ?? 0}곳 추가`}</Button>
+        <Button type="submit" variant="primary" className="self-start" disabled={busy || !preview?.vendors.length}>{busy ? "넣는 중…" : `${preview?.vendors.length ?? 0}곳 넣기`}</Button>
       </form>
     </Panel>
   );

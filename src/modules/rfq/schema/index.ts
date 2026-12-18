@@ -1,11 +1,11 @@
 import { z } from "zod";
 import { isDateString } from "@/lib/clock";
-import { MAX_LINES, MAX_VENDORS, parseQuantity } from "../lib";
+import { MAX_LINES, MAX_VENDORS, parseQuantity, normalizeCondition } from "../lib";
 
 const str = (max: number) => z.string().trim().max(max, `${max}자 이하로 입력하세요.`).default("");
 
 export const lineSchema = z.object({
-  condition: str(30),
+  condition: str(40).transform(normalizeCondition),
   pn: str(100),
   pn2: str(100),
   itemName: str(300),
@@ -19,7 +19,8 @@ export const lineSchema = z.object({
 }).refine((l) => l.itemName || l.pn, { path: ["itemName"], message: "제품명이나 P/N 중 하나는 입력하세요." });
 
 const fields = {
-  title: z.string().trim().min(1, "요청 제목을 입력하세요.").max(200, "200자 이하로 입력하세요."),
+  title: z.string().trim().min(1, "요청 제목을 입력하세요.").max(200, "200자 이하로 입력하세요.")
+    .refine((t) => !t.includes("OOO"), "제목의 OOO 를 제조사·대표 항목으로 바꾸세요. 예: 제조사_HPE 900GB SAS HDD"),
   customerId: z.union([z.literal(""), z.uuid()]).default("").transform((v) => v || null),
   dueDate: z.string().trim().refine((v) => v === "" || isDateString(v), "회신 기한을 2026-12-24 처럼 입력하세요.").default(""),
   note: str(2000),

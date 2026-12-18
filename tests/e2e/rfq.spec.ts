@@ -29,14 +29,18 @@ test("견적 업체 목록: 엑셀 표를 붙여 넣어 한 번에 등록하고 
     "기타\t잘못된업체\t\t\tx@example.test",
   ].join("\n"));
   await expect(page.getByRole("status")).toContainText("읽은 업체 3곳, 확인할 줄 1개");
-  await page.getByRole("button", { name: "3곳 추가" }).click();
+  await page.getByRole("button", { name: "3곳 넣기" }).click();
   await expect(page.getByText("3곳을 추가했습니다.")).toBeVisible();
   await expect(page.getByTestId("vendor-list-국내").locator("tbody tr")).toHaveCount(2);
   await expect(page.getByTestId("vendor-list-해외").locator("tbody tr")).toHaveCount(1);
   // 같은 이메일은 건너뛴다
   await page.getByLabel("업체 표 붙여넣기").fill("국내\t가나업체2\t\t\tDOMESTIC-vendor@example.test");
-  await page.getByRole("button", { name: "1곳 추가" }).click();
-  await expect(page.getByText("0곳을 추가했습니다. 이미 있는 이메일이라 건너뛴 곳: 가나업체2")).toBeVisible();
+  await page.getByRole("button", { name: "1곳 넣기" }).click();
+  await expect(page.getByText("0곳을 추가했습니다. 같은 이메일이 있어 내용을 고친 곳: 가나업체2.")).toBeVisible();
+  // 이름을 되돌린다: 국내·해외 제목 줄 아래 '선택' 열이 있는 표
+  await page.getByLabel("업체 표 붙여넣기").fill("국내\n선택\t업체\t담당자\t직함\t이메일\n체크박스\t가나업체\t홍길동\t팀장\tdomestic-vendor@example.test");
+  await page.getByRole("button", { name: "1곳 넣기" }).click();
+  await expect(page.getByText("같은 이메일이 있어 내용을 고친 곳: 가나업체.")).toBeVisible();
   // 수정: 다라업체는 사용 안 함
   await page.getByRole("checkbox", { name: "다라업체 사용" }).uncheck();
   await page.getByTestId("vendor-list-국내").getByRole("row", { name: /다라업체/ }).getByRole("button", { name: "저장" }).click();
@@ -50,10 +54,9 @@ test("견적요청: 엑셀 붙여넣기 → 저장 → 국내·해외 업체 여
   await page.getByRole("link", { name: "+ 견적요청 작성" }).click();
 
   // 저장 전 검사: 제목·품목 없음
-  await expect(page.getByLabel(/^요청 제목/)).toHaveValue("[견적요청_용진솔루션] ");
-  await page.getByLabel(/^요청 제목/).fill("");
-  await page.getByRole("button", { name: "견적요청 저장" }).click();
-  await expect(page.getByText("요청 제목을 입력하세요.")).toBeVisible();
+  await expect(page.getByLabel(/^요청 제목/)).toHaveValue("[견적요청_용진솔루션] 제조사_OOO");
+  await page.getByRole("button", { name: "저장만" }).click();
+  await expect(page.getByText("제목의 OOO 를 제조사·대표 항목으로 바꾸세요.")).toBeVisible();
 
   await page.getByLabel(/^요청 제목/).fill("[견적요청_용진솔루션] HPE 디스크 증설");
   await expect(page.getByLabel("고객 (선택)")).toHaveCount(0);
@@ -68,8 +71,18 @@ test("견적요청: 엑셀 붙여넣기 → 저장 → 국내·해외 업체 여
   await expect(page.getByLabel("2번 수량")).toHaveValue("10");
   await expect(page.getByLabel("2번 비고")).toHaveValue("재고 확인");
   // Condition 은 콤보박스(New·Bulk·Refur·Renew)
-  await expect(page.getByLabel("2번 Condition")).toHaveValue("Refur");
-  await page.getByLabel("1번 Condition").selectOption("Bulk");
+  await expect(page.getByLabel("2번 Condition")).toHaveText(/Refur/);
+  // Condition: 누르면 New·Bulk·Refur·Renew 체크박스 목록, 여러 개 고를 수 있다
+  await page.getByLabel("1번 Condition").click();
+  const list = page.getByRole("group", { name: "1번 Condition 목록" });
+  await expect(list.getByRole("checkbox")).toHaveCount(4);
+  await expect(list.getByRole("checkbox", { name: "New", exact: true })).toBeChecked();
+  await list.getByRole("checkbox", { name: "New", exact: true }).uncheck();
+  await list.getByRole("checkbox", { name: "Bulk" }).check();
+  await list.getByRole("checkbox", { name: "Refur" }).check();
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await expect(page.getByLabel("1번 Condition")).toHaveText(/Bulk, Refur/);
   // 줄 체크박스로 선택삭제: 빈 줄 하나 추가 후 지운다
   await page.getByRole("button", { name: "항목 추가" }).click();
   const before = await page.getByTestId("rfq-lines").locator("tbody tr").count();
@@ -82,25 +95,30 @@ test("견적요청: 엑셀 붙여넣기 → 저장 → 국내·해외 업체 여
   await paste(page, page.getByLabel("3번 제품명"), "HPE 1.92TB NVMe SSD\t4\nHPE 전원 공급 장치\tx");
   await expect(page.getByLabel("3번 제품명")).toHaveValue("HPE 1.92TB NVMe SSD");
   await expect(page.getByLabel("3번 수량")).toHaveValue("4");
-  await page.getByRole("button", { name: "견적요청 저장" }).click();
+  await page.getByRole("button", { name: "저장만" }).click();
   await expect(page.getByLabel("4번 수량")).toHaveAttribute("aria-invalid", "true");
   await page.getByLabel("4번 수량").fill("2");
-  await page.getByRole("button", { name: "견적요청 저장" }).click();
 
-  await expect(page.getByText("저장했습니다. 아래에서 업체를 골라 견적요청 메일을 보내세요.")).toBeVisible();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("[견적요청_용진솔루션] HPE 디스크 증설");
-  await expect(page.getByTestId("rfq-items").locator("tbody tr")).toHaveCount(4);
-
-  // 업체 선택: 국내·해외 표(업체·담당자·직함·이메일), 사용 안 하는 업체는 나오지 않는다
+  // 작성 화면에서 바로 업체 선택: 국내·해외 표(선택·업체·담당자·직함·이메일), 사용 안 하는 업체는 나오지 않는다
   await expect(page.getByTestId("vendors-국내")).toContainText("가나업체");
   await expect(page.getByTestId("vendors-국내")).toContainText("팀장");
   await expect(page.getByTestId("vendors-국내")).not.toContainText("다라업체");
   await expect(page.getByTestId("vendors-해외")).toContainText("해외 소싱");
   await page.getByRole("checkbox", { name: "국내 업체 전체 선택" }).check();
-  await page.getByRole("checkbox", { name: "마바업체" }).check();
-  page.once("dialog", (d) => { expect(d.message()).toContain("2곳에 견적요청 메일을 보냅니다."); expect(d.message()).not.toContain("영어"); void d.accept(); });
-  await page.getByRole("button", { name: "견적요청 메일 발송 (2곳)" }).click();
-  await expect(page.getByTestId("send-result")).toContainText("2곳 발송 완료");
+  await page.getByRole("checkbox", { name: /^마바업체 / }).check();
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.screenshot({ path: "test-results/desktop-rfq-new.png", fullPage: true });
+  await page.getByLabel("2번 Condition").scrollIntoViewIfNeeded();
+  await page.getByLabel("2번 Condition").click();
+  await page.screenshot({ path: "test-results/desktop-rfq-condition.png" });
+  await page.keyboard.press("Escape");
+  page.once("dialog", (d) => { expect(d.message()).toContain("2곳에 견적요청 메일을 보냅니다."); void d.accept(); });
+  await page.getByRole("button", { name: "저장하고 메일 발송 (2곳)" }).click();
+
+  await expect(page.getByTestId("send-result")).toContainText("저장하고 2곳에 견적요청 메일을 보냈습니다.");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("[견적요청_용진솔루션] HPE 디스크 증설");
+  await expect(page.getByTestId("rfq-items").locator("tbody tr")).toHaveCount(4);
+  await expect(page.getByTestId("rfq-items")).toContainText("Bulk, Refur");
   await expect(page.getByTestId("rfq-sends").locator("tbody tr")).toHaveCount(2);
 
   // 업체마다 따로 보냈고, 답장은 보낸 직원에게, 엑셀 첨부
@@ -109,7 +127,7 @@ test("견적요청: 엑셀 붙여넣기 → 저장 → 국내·해외 업체 여
   expect(ko).toMatchObject({ to: "domestic-vendor@example.test", replyTo: "sales@example.test", subject: expect.stringMatching(/^\[견적요청_용진솔루션\] HPE 디스크 증설 \(\d{6}#01\)$/) });
   expect(ko.text.split("\n")[0]).toBe("가나업체 홍길동 팀장님, 안녕하세요.");
   expect(en.text.split("\n")[0]).toBe("마바업체 김철수 님, 안녕하세요.");
-  expect(ko.text).toContain("Bulk\t870759-B21");
+  expect(ko.text).toContain("Bulk, Refur\t870759-B21");
   expect(ko.text).toContain("870759-B21\t870795-001\tHPE 900GB SAS 12G HDD\t24");
   expect(existsSync(outbox("domestic2@example.test"))).toBe(false);
   const wb = new ExcelJS.Workbook();
