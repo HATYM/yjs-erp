@@ -1,0 +1,38 @@
+import { z } from "zod";
+import { isDateString } from "@/lib/clock";
+import { MAX_LINES, MAX_VENDORS, parseQuantity } from "../lib";
+
+const str = (max: number) => z.string().trim().max(max, `${max}자 이하로 입력하세요.`).default("");
+
+export const lineSchema = z.object({
+  condition: str(30),
+  pn: str(100),
+  pn2: str(100),
+  itemName: str(300),
+  quantity: z.string().transform((v, ctx) => {
+    const n = parseQuantity(v);
+    if (n !== null) return n;
+    ctx.addIssue({ code: "custom", message: "수량은 1 이상의 정수로 입력하세요." });
+    return z.NEVER;
+  }),
+  note: str(300),
+}).refine((l) => l.itemName || l.pn, { path: ["itemName"], message: "제품명이나 P/N 중 하나는 입력하세요." });
+
+const fields = {
+  title: z.string().trim().min(1, "요청 제목을 입력하세요.").max(200, "200자 이하로 입력하세요."),
+  customerId: z.union([z.literal(""), z.uuid()]).default("").transform((v) => v || null),
+  dueDate: z.string().trim().refine((v) => v === "" || isDateString(v), "회신 기한을 2026-12-24 처럼 입력하세요.").default(""),
+  note: str(2000),
+  lines: z.array(lineSchema).min(1, "품목을 한 줄 이상 입력하세요.").max(MAX_LINES, `품목은 ${MAX_LINES}줄까지 입력할 수 있습니다.`),
+};
+export const createRfqSchema = z.object(fields);
+export const updateRfqSchema = z.object({ ...fields, id: z.uuid(), version: z.number().int().min(1) });
+export const rfqIdSchema = z.object({ id: z.uuid() });
+export const sendRfqSchema = z.object({
+  id: z.uuid(),
+  partnerIds: z.array(z.uuid()).min(1, "보낼 업체를 한 곳 이상 고르세요.").max(MAX_VENDORS, `한 번에 ${MAX_VENDORS}곳까지 보낼 수 있습니다.`)
+    .transform((ids) => [...new Set(ids)]),
+});
+export type RfqInput = z.output<typeof createRfqSchema>;
+export type UpdateRfqInput = z.output<typeof updateRfqSchema>;
+export type SendRfqInput = z.output<typeof sendRfqSchema>;

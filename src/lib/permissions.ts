@@ -30,6 +30,11 @@ export const PERMISSIONS = {
   "meeting.write": ["ADMIN", "ACCOUNTING", "SALES"],
   /** 남이 쓴 회의록 삭제. 작성자는 meeting.write 로 자기 것을 지울 수 있다 */
   "meeting.delete": ADMIN,
+  "rfq.read": ALL,
+  /** 견적요청 작성·수정·메일 발송 */
+  "rfq.write": ["ADMIN", "ACCOUNTING", "SALES"],
+  /** 남이 만든 견적요청 삭제. 작성자는 rfq.write 로 자기 것을 지울 수 있다 */
+  "rfq.delete": ADMIN,
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof PERMISSIONS;

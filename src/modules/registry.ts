@@ -25,7 +25,7 @@ export const MODULES: readonly ModuleDef[] = [
   { id: "receipts", title: "수금 등록", path: "/receipts", group: "거래처 원장", description: "매출처에서 받은 돈을 여러 전표에 나눠 등록", icon: "up", tone: "ar", permission: "payment.write", ready: true, home: false },
   { id: "disbursements", title: "지급 등록", path: "/disbursements", group: "거래처 원장", description: "매입처에 준 돈을 여러 전표에 나눠 등록", icon: "down", tone: "ap", permission: "payment.write", ready: true, home: false },
   { id: "partners", title: "거래처 원장", path: "/partners", group: "거래처 원장", description: "거래처별 일자순 증감과 잔액", icon: "book", tone: "neutral", permission: "partner.read", ready: true, metric: "partners" },
-  { id: "rfq", title: "견적요청", path: "/rfq", group: "영업", description: "고객 요청 접수와 매입처 견적 의뢰", icon: "message", tone: "neutral", permission: "ledger.read", ready: false },
+  { id: "rfq", title: "견적요청", path: "/rfq", group: "영업", description: "품목을 붙여 넣고 여러 매입처에 견적요청 메일 발송", icon: "message", tone: "neutral", permission: "rfq.read", ready: true },
   { id: "quotes", title: "견적서", path: "/quotes", group: "영업", description: "견적서 작성·발송, 매출 전표로 전환", icon: "file", tone: "neutral", permission: "ledger.read", ready: false },
   { id: "delivery", title: "납품확인서", path: "/delivery", group: "영업", description: "납품확인서 작성·인쇄·엑셀, 납품 이력 조회", icon: "file", tone: "neutral", permission: "delivery.read", ready: true },
   { id: "meetings", title: "회의록", path: "/meetings", group: "영업", description: "주간·월간·분기·연간·수시 내부 회의 기록과 인쇄", icon: "message", tone: "neutral", permission: "meeting.read", ready: true },

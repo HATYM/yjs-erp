@@ -64,6 +64,8 @@ model Partner {
   isSales    Boolean    @default(false)
   isPurchase Boolean    @default(false)
   termDays   Int        @default(30)
+  /// 매입처 소싱 구분: '' | 국내 | 해외 (해외는 견적요청을 영어로 보낸다)
+  sourcing   String     @default("")
   memo       String     @default("")
   isActive   Boolean    @default(true)
   version    Int        @default(1)
@@ -71,6 +73,8 @@ model Partner {
   updatedAt  DateTime   @updatedAt @db.Timestamptz(3)
   documents  Document[]
   payments   Payment[]
+  rfqs       Rfq[]
+  rfqSends   RfqSend[]
 }
 
 model Document {
@@ -204,6 +208,9 @@ model User {
   deliveryUpdated    DeliveryNote[] @relation("deliveryUpdated")
   meetingCreated     Meeting[]  @relation("meetingCreated")
   meetingUpdated     Meeting[]  @relation("meetingUpdated")
+  rfqCreated         Rfq[]      @relation("rfqCreated")
+  rfqUpdated         Rfq[]      @relation("rfqUpdated")
+  rfqSends           RfqSend[]
   twoFactors         TwoFactor[]
 }
 
@@ -425,4 +432,67 @@ model MeetingMember {
   sortOrder Int      @default(0)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+}
+
+/// 견적요청 번호 YYMMDD#NN 의 날짜별 일련번호
+model RfqCounter {
+  day     String @id
+  lastSeq Int
+}
+
+/// 견적요청. 품목을 정리해 여러 매입처에 메일로 견적을 의뢰한다
+model Rfq {
+  id         String    @id @default(uuid()) @db.Uuid
+  rfqNo      String    @unique
+  title      String
+  customerId String?   @db.Uuid
+  dueDate    DateTime? @db.Date
+  note       String    @default("")
+  version    Int       @default(1)
+  createdBy  String    @db.Uuid
+  updatedBy  String    @db.Uuid
+  createdAt  DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt  DateTime  @updatedAt @db.Timestamptz(3)
+  deletedAt  DateTime? @db.Timestamptz(3)
+  customer   Partner?  @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  creator    User      @relation("rfqCreated", fields: [createdBy], references: [id], onDelete: Restrict)
+  updater    User      @relation("rfqUpdated", fields: [updatedBy], references: [id], onDelete: Restrict)
+  lines      RfqLine[]
+  sends      RfqSend[]
+
+  @@index([createdAt])
+}
+
+model RfqLine {
+  id        String @id @default(uuid()) @db.Uuid
+  rfqId     String @db.Uuid
+  seq       Int
+  condition String @default("")
+  pn        String @default("")
+  pn2       String @default("")
+  itemName  String @default("")
+  quantity  Int
+  note      String @default("")
+  rfq       Rfq    @relation(fields: [rfqId], references: [id], onDelete: Restrict)
+
+  @@unique([rfqId, seq])
+}
+
+/// 업체별 발송 기록. 다시 보내면 줄이 하나 더 생긴다
+model RfqSend {
+  id          String   @id @default(uuid()) @db.Uuid
+  rfqId       String   @db.Uuid
+  partnerId   String   @db.Uuid
+  partnerName String
+  email       String
+  language    String
+  ok          Boolean
+  error       String   @default("")
+  sentBy      String   @db.Uuid
+  sentAt      DateTime @default(now()) @db.Timestamptz(3)
+  rfq         Rfq      @relation(fields: [rfqId], references: [id], onDelete: Restrict)
+  partner     Partner  @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  sender      User     @relation(fields: [sentBy], references: [id], onDelete: Restrict)
+
+  @@index([rfqId, sentAt])
 }

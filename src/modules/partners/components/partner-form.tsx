@@ -7,8 +7,8 @@ import { useAction } from "@/lib/use-action";
 import { formatBizNo, hasValidCheckDigit, normalizeBizNo } from "../lib";
 import { createPartnerAction, updatePartnerAction } from "../server/actions";
 
-export type PartnerValues = { name: string; bizNo: string; ceo: string; contact: string; phone: string; email: string; address: string; memo: string; isSales: boolean; isPurchase: boolean; isActive: boolean; termDays: number };
-const EMPTY: PartnerValues = { name: "", bizNo: "", ceo: "", contact: "", phone: "", email: "", address: "", memo: "", isSales: false, isPurchase: false, isActive: true, termDays: 30 };
+export type PartnerValues = { name: string; bizNo: string; ceo: string; contact: string; phone: string; email: string; address: string; memo: string; isSales: boolean; isPurchase: boolean; isActive: boolean; termDays: number; sourcing?: string };
+const EMPTY: PartnerValues = { name: "", bizNo: "", ceo: "", contact: "", phone: "", email: "", address: "", memo: "", isSales: false, isPurchase: false, isActive: true, termDays: 30, sourcing: "" };
 
 export function PartnerForm({ partner, closeHref }: { partner?: PartnerValues & { id: string; version: number }; closeHref: string }) {
   const router = useRouter();
@@ -37,6 +37,14 @@ export function PartnerForm({ partner, closeHref }: { partner?: PartnerValues & 
           {check("isSales", "매출처")}{check("isPurchase", "매입처")}
           {fields.type && <p className="w-full text-[12.5px] text-danger">{fields.type}</p>}
         </fieldset>
+        {v.isPurchase && (
+          <fieldset className="col-span-full flex flex-wrap items-center gap-4"><legend className="mb-1 text-xs font-medium text-muted">매입처 소싱 구분 (견적요청 업체 선택에 쓰입니다. 해외 업체에는 영어로 보냅니다)</legend>
+            {([["국내", "국내 업체"], ["해외", "해외 업체"], ["", "정하지 않음"]] as const).map(([val, label]) => (
+              <label key={label} className="flex items-center gap-1.5 text-[13.5px]"><input type="radio" name="sourcing" checked={(v.sourcing ?? "") === val} onChange={() => set({ ...v, sourcing: val })} />{label}</label>
+            ))}
+            {fields.sourcing && <p className="w-full text-[12.5px] text-danger">{fields.sourcing}</p>}
+          </fieldset>
+        )}
         {input("ceo", "대표자")}{input("contact", "담당자")}{input("phone", "연락처")}{input("email", "이메일")}{input("address", "주소", true)}{input("memo", "메모", true)}
         {partner && <div className="col-span-full">{check("isActive", "사용 중")}<p className="text-xs text-muted">해제하면 새 전표에서 선택할 수 없습니다. 기존 전표와 잔액은 그대로 남습니다.</p></div>}
       </div>

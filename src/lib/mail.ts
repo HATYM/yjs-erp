@@ -36,7 +36,9 @@ export function otpMail(code: string, minutes: number) {
   };
 }
 
-type Message = { to: string; subject: string; text: string };
+export type MailAttachment = { filename: string; content: Buffer; contentType?: string };
+/** html·첨부·답장 주소(replyTo)는 선택. 본문 글(text)은 html 을 못 보는 메일 프로그램용으로 항상 넣는다 */
+type Message = { to: string; subject: string; text: string; html?: string; replyTo?: string; attachments?: MailAttachment[] };
 
 const store = globalThis as unknown as { yjsMailer?: { key: string; transport: Transporter } };
 
@@ -47,7 +49,8 @@ export async function sendMail(msg: Message, env: Env = process.env): Promise<vo
   if (mode === "outbox") {
     const dir = env.MAIL_OUTBOX_DIR!;
     await mkdir(dir, { recursive: true });
-    await writeFile(join(dir, `${msg.to.toLowerCase()}.json`), JSON.stringify({ ...msg, at: Date.now() }));
+    const attachments = msg.attachments?.map((a) => ({ filename: a.filename, contentType: a.contentType, base64: a.content.toString("base64") }));
+    await writeFile(join(dir, `${msg.to.toLowerCase()}.json`), JSON.stringify({ ...msg, attachments, at: Date.now() }));
     return;
   }
   if (mode === "console") {
@@ -67,7 +70,10 @@ export async function sendMail(msg: Message, env: Env = process.env): Promise<vo
     socketTimeout: 15_000,
   }) };
   try {
-    await store.yjsMailer.transport.sendMail({ from: env.MAIL_FROM!.trim(), to: msg.to, subject: msg.subject, text: msg.text });
+    await store.yjsMailer.transport.sendMail({
+      from: env.MAIL_FROM!.trim(), to: msg.to, subject: msg.subject, text: msg.text,
+      ...(msg.html && { html: msg.html }), ...(msg.replyTo && { replyTo: msg.replyTo }), ...(msg.attachments && { attachments: msg.attachments }),
+    });
   } catch (e) {
     const code = (e as { code?: string }).code;
     throw new Error(code === "EAUTH"
