@@ -64,7 +64,7 @@ model Partner {
   isSales    Boolean    @default(false)
   isPurchase Boolean    @default(false)
   termDays   Int        @default(30)
-  /// 매입처 소싱 구분: '' | 국내 | 해외 (해외는 견적요청을 영어로 보낸다)
+  /// 쓰지 않음(견적 업체는 RfqVendor 로 옮김). 열만 남아 있다
   sourcing   String     @default("")
   memo       String     @default("")
   isActive   Boolean    @default(true)
@@ -482,7 +482,9 @@ model RfqLine {
 model RfqSend {
   id          String   @id @default(uuid()) @db.Uuid
   rfqId       String   @db.Uuid
-  partnerId   String   @db.Uuid
+  /// 예전 기록(매입처에 보낸 것). 새 기록은 vendorId
+  partnerId   String?  @db.Uuid
+  vendorId    String?  @db.Uuid
   partnerName String
   email       String
   language    String
@@ -491,8 +493,26 @@ model RfqSend {
   sentBy      String   @db.Uuid
   sentAt      DateTime @default(now()) @db.Timestamptz(3)
   rfq         Rfq      @relation(fields: [rfqId], references: [id], onDelete: Restrict)
-  partner     Partner  @relation(fields: [partnerId], references: [id], onDelete: Restrict)
-  sender      User     @relation(fields: [sentBy], references: [id], onDelete: Restrict)
+  partner     Partner?   @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  vendor      RfqVendor? @relation(fields: [vendorId], references: [id], onDelete: Restrict)
+  sender      User       @relation(fields: [sentBy], references: [id], onDelete: Restrict)
 
   @@index([rfqId, sentAt])
+  @@index([vendorId])
+}
+
+/// 견적요청 전용 업체 목록(사업자번호 없이). 메일 주소는 lower(btrim(email)) 로 유일
+model RfqVendor {
+  id        String    @id @default(uuid()) @db.Uuid
+  /// 국내(국내 재고 운영) | 해외(해외에서 소싱하는 국내 업체)
+  sourcing  String
+  name      String
+  contact   String    @default("")
+  title     String    @default("")
+  email     String
+  sortOrder Int       @default(0)
+  isActive  Boolean   @default(true)
+  createdAt DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime  @updatedAt @db.Timestamptz(3)
+  sends     RfqSend[]
 }

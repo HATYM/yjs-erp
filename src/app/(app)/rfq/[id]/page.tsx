@@ -26,20 +26,20 @@ export default async function Page({ params, searchParams }: PageProps<"/rfq/[id
   const user = await requirePage("rfq.read");
   const id = uuidOrEmpty((await params).id);
   const db = getDb();
-  const [r, vendors] = await Promise.all([id ? getRfq(db, id) : null, listVendors(db)]);
+  const [r, vendors] = await Promise.all([id ? getRfq(db, id) : null, listVendors(db, { activeOnly: true })]);
   if (!r) notFound();
   const p = await searchParams;
   const canWrite = can(user.role, "rfq.write");
   const canDelete = canWrite && (can(user.role, "rfq.delete") || r.createdBy === user.id);
   // 업체별 마지막 발송 결과
   const last = new Map<string, boolean>();
-  for (const s of r.sends) if (!last.has(s.partnerId)) last.set(s.partnerId, s.ok);
+  for (const s of r.sends) if (s.vendorId && !last.has(s.vendorId)) last.set(s.vendorId, s.ok);
   const lastOk = [...last].filter(([, ok]) => ok).map(([pid]) => pid);
   const failed = [...last].filter(([, ok]) => !ok).map(([pid]) => pid).filter((pid) => vendors.some((v) => v.id === pid));
   const label = `${r.rfqNo} ${r.title}`;
   return (
     <>
-      <PageHead sticky crumb="영업 › 견적요청" title={`${r.rfqNo} ${r.title}`} action={
+      <PageHead sticky crumb="영업 › 견적요청" title={r.title} action={
         <div className="flex flex-wrap items-center gap-1.5">
           <Button asChild><a href={`/api/rfq/${r.id}`}>엑셀 내려받기</a></Button>
           {canWrite && <Button asChild><Link href={`/rfq/${r.id}/edit`}>수정</Link></Button>}
@@ -47,24 +47,24 @@ export default async function Page({ params, searchParams }: PageProps<"/rfq/[id
           {canDelete && <DeleteRfq id={r.id} label={label} done="/rfq" />}
           <Button asChild><Link href="/rfq">목록</Link></Button>
         </div>}>
-        {[r.customer && `고객 ${r.customer}`, r.dueDate && `회신 기한 ${r.dueDate}`, `작성 ${r.creatorName}`].filter(Boolean).join(" · ")}
+        {[r.rfqNo, r.dueDate && `회신 기한 ${r.dueDate}`, `작성 ${r.creatorName}`].filter(Boolean).join(" · ")}
       </PageHead>
       {one(p.saved) === "1" && <p role="status" className="rounded-lg border border-ok bg-ok-tint px-[18px] py-3 text-ok">저장했습니다. 아래에서 업체를 골라 견적요청 메일을 보내세요.</p>}
       <Panel title={`품목 ${r.lines.length}줄`}>
         <div className="overflow-auto">
-          <table className="w-full min-w-[760px] text-[12.5px]" data-testid="rfq-items">
-            <thead><tr>{["#", "Condition", "P/N", "P/N#2", "제품명", "수량", "비고"].map((h, i) => <th key={i} className={cn(th, i === 5 && "text-right")}>{h}</th>)}</tr></thead>
+          <table className="w-full min-w-[760px] text-center text-[12.5px]" data-testid="rfq-items">
+            <thead><tr>{["#", "Condition", "P/N", "P/N#2", "제품명", "수량", "비고"].map((h, i) => <th key={i} className={cn(th, "text-center")}>{h}</th>)}</tr></thead>
             <tbody>{r.lines.map((l, i) => (
               <tr key={i}>
                 <td className={cn(td, "text-muted")}>{i + 1}</td><td className={td}>{l.condition}</td><td className={cn(td, "num")}>{l.pn}</td><td className={cn(td, "num")}>{l.pn2}</td>
-                <td className={cn(td, "min-w-[220px]")}>{l.itemName}</td><td className={cn(td, "num text-right")}>{l.quantity.toLocaleString("ko-KR")}</td><td className={td}>{l.note}</td>
+                <td className={cn(td, "min-w-[220px]")}>{l.itemName}</td><td className={cn(td, "num")}>{l.quantity.toLocaleString("ko-KR")}</td><td className={td}>{l.note}</td>
               </tr>))}
             </tbody>
           </table>
         </div>
         {r.note && <p className="border-t border-line px-[18px] py-3 text-[13px] whitespace-pre-wrap"><span className="text-muted">비고 </span>{r.note}</p>}
       </Panel>
-      {canWrite && <SendPanel rfqId={r.id} vendors={vendors} lastOk={lastOk} failed={failed} canPartner={can(user.role, "partner.write")} />}
+      {canWrite && <SendPanel rfqId={r.id} vendors={vendors} lastOk={lastOk} failed={failed} />}
       <Panel title={`발송 기록 ${r.sends.length}건`}>
         <div className="overflow-auto">
           <table className="w-full min-w-[720px] text-[12.5px]" data-testid="rfq-sends">

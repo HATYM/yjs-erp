@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "vitest";
-import { formatRfqNo, headerKey, lineProblems, parsePastedItems, parseQuantity, rfqDay, splitTsv } from "@/modules/rfq/lib";
+import { formatRfqNo, greetingName, headerKey, lineProblems, normalizeCondition, parsePastedVendors, rfqFileName, rfqSubject, titlePrefix, parsePastedItems, parseQuantity, rfqDay, splitTsv } from "@/modules/rfq/lib";
 
 describe("붙여넣기", () => {
   it("엑셀 복사 형식(탭·줄바꿈, 따옴표로 감싼 셀 안 줄바꿈)", () => {
@@ -41,5 +41,32 @@ describe("검사와 번호", () => {
   it("요청 번호", () => {
     expect(formatRfqNo(rfqDay("2026-12-18"), 1)).toBe("261218#01");
     expect(formatRfqNo("261218", 123)).toBe("261218#123");
+  });
+});
+
+describe("Condition·제목·인사말·업체 붙여넣기", () => {
+  test.each([["new", "New"], ["BULK", "Bulk"], ["Refurbished", "Refur"], ["리퍼", "Refur"], ["Renewed", "Renew"], ["Used", "Used"], ["", ""]])("Condition %s → %s", (a, b) => expect(normalizeCondition(a)).toBe(b));
+  it("붙여넣기에서도 Condition 을 맞춘다", () => expect(parsePastedItems("Condition\tP/N\t수량\nrefurbished\tX1\t2").lines[0]!.condition).toBe("Refur"));
+  it("제목 앞머리·메일 제목·파일 이름", () => {
+    expect(titlePrefix("용진솔루션")).toBe("[견적요청_용진솔루션] ");
+    expect(titlePrefix("주식회사 용진솔루션")).toBe("[견적요청_용진솔루션] ");
+    expect(rfqSubject("261218#01", "[견적요청_용진솔루션] HPE 900GB HDD")).toBe("[견적요청_용진솔루션] HPE 900GB HDD (261218#01)");
+    expect(rfqSubject("261218#01", "HPE")).toBe("[견적요청] HPE (261218#01)");
+    expect(rfqFileName("261218#01", "[견적요청_용진솔루션] HPE/HDD")).toBe("[견적요청_용진솔루션] HPE_HDD 261218#01");
+  });
+  test.each([
+    [{ name: "가업체", contact: "홍길동", title: "팀장" }, "가업체 홍길동 팀장님"],
+    [{ name: "가업체", contact: "홍길동", title: "님" }, "가업체 홍길동 님"],
+    [{ name: "가업체", contact: "홍길동", title: "" }, "가업체 홍길동 님"],
+    [{ name: "가업체", contact: "", title: "" }, "가업체 담당자님"],
+  ])("인사말 %#", (v, want) => expect(greetingName(v)).toBe(want));
+  it("업체 표: 머리글 있음·없음, 구분·이메일 오류 줄은 따로", () => {
+    const r = parsePastedVendors("구분\t업체\t담당자\t직함\t이메일\n국내\t가업체\t홍길동\t팀장\ta@example.test\n해외\t나업체\t\t\tb@example.test\n기타\t다업체\t\t\tc@example.test\n국내\t라업체\t\t\t잘못된주소");
+    expect(r.vendors).toEqual([
+      { sourcing: "국내", name: "가업체", contact: "홍길동", title: "팀장", email: "a@example.test" },
+      { sourcing: "해외", name: "나업체", contact: "", title: "", email: "b@example.test" },
+    ]);
+    expect(r.errors).toEqual([expect.stringContaining("4번째 줄: 구분은 국내 또는 해외"), expect.stringContaining("5번째 줄: 라업체의 이메일")]);
+    expect(parsePastedVendors("국내\t가업체\t홍길동\t님\ta@example.test").vendors[0]).toMatchObject({ name: "가업체", title: "님" });
   });
 });

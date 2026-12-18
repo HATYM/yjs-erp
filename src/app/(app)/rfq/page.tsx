@@ -27,13 +27,13 @@ export default async function Page({ searchParams }: PageProps<"/rfq">) {
   const start = (list.page - 1) * PAGE_SIZE;
   return (
     <>
-      <PageHead sticky crumb="영업" title="견적요청" action={canWrite && <Button asChild variant="primary"><Link href="/rfq/new">+ 견적요청 작성</Link></Button>}>
+      <PageHead sticky crumb="영업" title="견적요청" action={canWrite && <div className="flex gap-1.5"><Button asChild><Link href="/rfq/vendors">업체 목록 관리</Link></Button><Button asChild variant="primary"><Link href="/rfq/new">+ 견적요청 작성</Link></Button></div>}>
         고객이 요청한 품목을 정리해 여러 매입처에 한 번에 견적요청 메일을 보냅니다. 품목은 엑셀에서 복사해 붙여 넣을 수 있습니다.
       </PageHead>
       <Panel title="견적요청 목록" action={
         <div className="flex flex-wrap items-center gap-2">
           <Form action="/rfq" className="flex gap-1.5">
-            <input name="q" aria-label="검색어" defaultValue={f.q} placeholder="번호·제목·고객·P/N·제품명·업체 검색" className="min-w-[260px] rounded-sm border border-line bg-surface px-2 py-1.5 text-[12.5px]" />
+            <input name="q" aria-label="검색어" defaultValue={f.q} placeholder="번호·제목·P/N·제품명·업체 검색" className="min-w-[260px] rounded-sm border border-line bg-surface px-2 py-1.5 text-[12.5px]" />
             <Button type="submit" size="sm">조회</Button>
           </Form>
           <span role="status" className="text-xs text-muted" data-testid="count">전체 {list.count}건{list.count > 0 && ` 중 ${start + 1}–${Math.min(start + PAGE_SIZE, list.count)}`}</span>
@@ -42,14 +42,13 @@ export default async function Page({ searchParams }: PageProps<"/rfq">) {
         </div>}>
         <div className="overflow-auto">
           <table className="w-full min-w-[900px] text-[12.5px]" data-testid="rfqs">
-            <thead><tr>{["요청 번호", "제목", "고객", "품목", "회신 기한", "발송", "작성자", "작성일", ""].map((h, i) => <th key={i} className={th}>{h}</th>)}</tr></thead>
+            <thead><tr>{["요청 번호", "제목", "품목", "회신 기한", "발송", "작성자", "작성일", ""].map((h, i) => <th key={i} className={th}>{h}</th>)}</tr></thead>
             <tbody>
-              {list.rows.length === 0 && <tr><td colSpan={9} className="p-7 text-center text-muted">견적요청이 없습니다.{canWrite && " 오른쪽 위 '+ 견적요청 작성'으로 만드세요."}</td></tr>}
+              {list.rows.length === 0 && <tr><td colSpan={8} className="p-7 text-center text-muted">견적요청이 없습니다.{canWrite && " 오른쪽 위 '+ 견적요청 작성'으로 만드세요."}</td></tr>}
               {list.rows.map((r) => (
                 <tr key={r.id} className="hover:bg-sunk">
                   <td className={cn(td, "num whitespace-nowrap")}>{r.rfqNo}</td>
                   <td className={cn(td, "min-w-[220px] font-medium")}><Link className="hover:underline" href={`/rfq/${r.id}`}>{r.title}</Link></td>
-                  <td className={td}>{r.customer || <span className="text-muted">—</span>}</td>
                   <td className={cn(td, "num text-right")}>{r.lineCount}</td>
                   <td className={cn(td, "num whitespace-nowrap")}>{r.dueDate || <span className="text-muted">—</span>}</td>
                   <td className={cn(td, "whitespace-nowrap")}>

@@ -1,10 +1,12 @@
 import ExcelJS from "exceljs";
+import { rfqSubject } from "../lib";
 
 /** 견적요청서 한 장(메일 본문·엑셀 첨부 공용) */
 export type RfqDoc = {
   rfqNo: string; title: string; dueDate: string; note: string;
   company: string; senderName: string; senderEmail: string; senderPhone: string;
-  partnerName: string; language: "ko";
+  /** 받는 업체 이름. 인사말은 greeting(없으면 "업체 담당자님") */
+  partnerName: string; greeting?: string; language: "ko";
   lines: { condition: string; pn: string; pn2: string; itemName: string; quantity: number; note: string }[];
 };
 
@@ -66,8 +68,8 @@ const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 /** 메일 제목·본문(글·HTML) */
 export function rfqMail(d: RfqDoc) {
   const t = T;
-  const subject = `[견적요청] ${d.rfqNo} ${d.title} - ${d.company}`;
-  const greeting = [`${d.partnerName} 담당자님, 안녕하세요.`, `${d.company} ${d.senderName}입니다.`, "", "아래 품목의 견적을 요청드립니다.", "첨부한 엑셀의 단가 칸을 채워 이 메일로 회신해 주시기 바랍니다."];
+  const subject = rfqSubject(d.rfqNo, d.title);
+  const greeting = [`${d.greeting ?? `${d.partnerName} 담당자님`}, 안녕하세요.`, `${d.company} ${d.senderName}입니다.`, "", "아래 품목의 견적을 요청드립니다.", "첨부한 엑셀의 단가 칸을 채워 이 메일로 회신해 주시기 바랍니다."];
   const info = [
     `요청 번호: ${d.rfqNo}`,
     ...(d.dueDate ? [`${t.due}: ${d.dueDate}`] : []),
@@ -83,7 +85,7 @@ ${greeting.map((g) => (g ? `<p style="margin:0 0 4px">${esc(g)}</p>` : "<br>")).
 <p style="margin:12px 0 8px">${info.map(esc).join("<br>")}</p>
 <table style="border-collapse:collapse;margin:8px 0 16px">
 <thead><tr>${cols.map((c) => `<th style="${cell}background:#e9edf2;text-align:center">${esc(c)}</th>`).join("")}</tr></thead>
-<tbody>${rows.map((r) => `<tr>${r.map((c, i) => `<td style="${cell}${i === 4 ? "text-align:right;" : ""}">${esc(c)}</td>`).join("")}</tr>`).join("\n")}</tbody>
+<tbody>${rows.map((r) => `<tr>${r.map((c) => `<td style="${cell}text-align:center">${esc(c)}</td>`).join("")}</tr>`).join("\n")}</tbody>
 </table>
 <p style="margin:0;color:#5b6878">${sign.map(esc).join("<br>")}</p>
 </div>`;

@@ -1,4 +1,4 @@
-export const ENTITIES = { Document: "전표", Payment: "수금·지급", Partner: "거래처", User: "사용자", Company: "자사 정보", Report: "엑셀", SiteCredential: "사이트 비밀번호", Rfq: "견적요청" } as const;
+export const ENTITIES = { Document: "전표", Payment: "수금·지급", Partner: "거래처", User: "사용자", Company: "자사 정보", Report: "엑셀", SiteCredential: "사이트 비밀번호", Rfq: "견적요청", RfqVendor: "견적 업체" } as const;
 export const ACTIONS = { CREATE: "등록", UPDATE: "수정", DELETE: "삭제", CANCEL: "취소", CHANGE_PASSWORD: "비밀번호 변경", RESET_PASSWORD: "비밀번호 초기화", EXPORT: "엑셀 다운로드", REVEAL: "비밀번호 보기", SEND: "메일 발송" } as const;
 
 const FIELD: Record<string, string> = {

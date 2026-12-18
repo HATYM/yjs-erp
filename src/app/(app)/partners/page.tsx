@@ -52,7 +52,7 @@ export default async function Page({ searchParams }: PageProps<"/partners">) {
               {rows.map((r) => (
                 <tr key={r.id} className="relative hover:bg-sunk">
                   <td className={td}><Link className="after:absolute after:inset-0" href={`/partners/${r.id}/ledger`}>{r.name}</Link>{!r.isActive && <span className="ml-1.5 rounded-full bg-sunk px-2 text-[11px] text-muted">사용 중지</span>}</td>
-                  <td className={td}><span className="flex gap-1">{r.isSales && <span className="rounded-[4px] bg-ar-tint px-2 text-[11px] font-bold text-ar">매출처</span>}{r.isPurchase && <span className="rounded-[4px] bg-ap-tint px-2 text-[11px] font-bold text-ap">매입처{r.sourcing && ` · ${r.sourcing}`}</span>}</span></td>
+                  <td className={td}><span className="flex gap-1">{r.isSales && <span className="rounded-[4px] bg-ar-tint px-2 text-[11px] font-bold text-ar">매출처</span>}{r.isPurchase && <span className="rounded-[4px] bg-ap-tint px-2 text-[11px] font-bold text-ap">매입처</span>}</span></td>
                   <td className={cn(td, "num")}>{formatBizNo(r.bizNo)}</td><td className={td}>{r.contact}</td><td className={cn(td, "num")}>{r.phone}</td>
                   <td className={cn(td, "num text-right")}>{r.termDays}일</td>
                   <td className={cn(td, "text-right")}><Money value={r.ar} /></td><td className={cn(td, "text-right")}><Money value={r.ap} /></td>
@@ -70,7 +70,7 @@ export default async function Page({ searchParams }: PageProps<"/partners">) {
         <DetailPanel key={editing.id} crumb="거래처" title={`${editing.name} 수정`} closeHref={href()} keepOpen>
           <PartnerForm closeHref={href()} partner={{
             id: editing.id, version: editing.version, name: editing.name, bizNo: editing.bizNo, ceo: editing.ceo, contact: editing.contact, phone: editing.phone, email: editing.email,
-            address: editing.address, memo: editing.memo, isSales: editing.isSales, isPurchase: editing.isPurchase, isActive: editing.isActive, termDays: editing.termDays, sourcing: editing.sourcing,
+            address: editing.address, memo: editing.memo, isSales: editing.isSales, isPurchase: editing.isPurchase, isActive: editing.isActive, termDays: editing.termDays,
           }} />
         </DetailPanel>
       )}

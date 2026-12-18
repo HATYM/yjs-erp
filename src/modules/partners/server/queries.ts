@@ -14,10 +14,10 @@ export async function listPartners(db: Db, f: PartnerFilter) {
   ], " AND ");
   return db.$queryRaw<{
     id: string; name: string; bizNo: string; contact: string; phone: string; termDays: number;
-    isSales: boolean; isPurchase: boolean; isActive: boolean; sourcing: string; ar: bigint; ap: bigint;
+    isSales: boolean; isPurchase: boolean; isActive: boolean; ar: bigint; ap: bigint;
     lastDocDate: string | null; lastPayDate: string | null;
   }[]>`
-    SELECT p.id::text, p.name, p."bizNo", p.contact, p.phone, p."termDays", p."isSales", p."isPurchase", p."isActive", p.sourcing,
+    SELECT p.id::text, p.name, p."bizNo", p.contact, p.phone, p."termDays", p."isSales", p."isPurchase", p."isActive",
            coalesce(sum(b.balance) FILTER (WHERE b.kind = 'SALES'), 0)::bigint AS ar,
            coalesce(sum(b.balance) FILTER (WHERE b.kind = 'PURCHASE'), 0)::bigint AS ap,
            max(b."docDate")::text AS "lastDocDate",

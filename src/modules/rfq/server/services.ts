@@ -4,9 +4,9 @@ import type { Db, Tx } from "@/lib/db";
 import { BusinessError } from "@/lib/errors";
 import { sendMail as realSendMail } from "@/lib/mail";
 import { recordAudit } from "@/modules/audit";
-import { formatRfqNo, rfqDay, rfqFileName } from "../lib";
+import { formatRfqNo, greetingName, rfqDay, rfqFileName } from "../lib";
 import { rfqMail, rfqWorkbook, type RfqDoc } from "../io/document";
-import type { RfqInput, SendRfqInput, UpdateRfqInput } from "../schema";
+import type { RfqInput, SendRfqInput, UpdateRfqInput, UpdateVendorInput, VendorData } from "../schema";
 
 // 권한은 검사하지 않는다. actions.ts 의 authorizedAction 을 통해서만 호출할 것.
 type Context = { actorId: string; today: string };
@@ -85,43 +85,85 @@ export async function rfqDocBase(db: Db | Tx, id: string, actorId: string) {
   } satisfies Omit<RfqDoc, "partnerName" | "language">;
 }
 
-export type SendResult = { partnerId: string; partnerName: string; email: string; ok: boolean; error: string };
+export type SendResult = { vendorId: string; vendorName: string; email: string; ok: boolean; error: string };
 type Sender = typeof realSendMail;
 
 /**
- * 고른 매입처마다 따로 메일을 보낸다(다른 업체 주소는 보이지 않는다). 답장은 보낸 직원에게 간다.
+ * 고른 견적 업체마다 따로 메일을 보낸다(다른 업체 주소는 보이지 않는다). 답장은 보낸 직원에게 간다.
  * 한 곳이 실패해도 나머지는 보내고, 업체별 결과를 남긴다.
  */
 export async function sendRfq(db: Db, input: SendRfqInput, ctx: Context, send: Sender = realSendMail): Promise<SendResult[]> {
   const base = await rfqDocBase(db, input.id, ctx.actorId);
   if (!base.lines.length) throw new BusinessError("NO_LINES", "품목이 없습니다. 품목을 입력한 뒤 보내세요.");
-  const partners = await db.partner.findMany({ where: { id: { in: input.partnerIds } } });
-  const bad = input.partnerIds.filter((pid) => !partners.some((p) => p.id === pid && p.isPurchase && p.isActive));
-  if (bad.length) throw new BusinessError("VENDOR", "사용 중인 매입처만 고를 수 있습니다. 목록을 새로 고친 뒤 다시 고르세요.");
-  const noMail = partners.filter((p) => !p.email.trim());
-  if (noMail.length) throw new BusinessError("NO_EMAIL", `이메일이 없는 업체가 있습니다: ${noMail.map((p) => p.name).join(", ")}. 거래처 관리에서 이메일을 넣은 뒤 보내세요.`);
+  const vendors = await db.rfqVendor.findMany({ where: { id: { in: input.vendorIds }, isActive: true } });
+  if (vendors.length !== input.vendorIds.length)
+    throw new BusinessError("VENDOR", "목록에 없거나 사용하지 않는 업체가 있습니다. 화면을 새로 고친 뒤 다시 고르세요.");
 
   const results: SendResult[] = [];
-  for (const pid of input.partnerIds) {
-    const p = partners.find((x) => x.id === pid)!;
-    const language = "ko";
-    const doc: RfqDoc = { ...base, partnerName: p.name, language };
+  for (const vid of input.vendorIds) {
+    const v = vendors.find((x) => x.id === vid)!;
+    const doc: RfqDoc = { ...base, partnerName: v.name, greeting: greetingName(v), language: "ko" };
     let error = "";
     try {
       const mail = rfqMail(doc);
       await send({
-        to: p.email.trim(), replyTo: base.senderEmail, ...mail,
+        to: v.email, replyTo: base.senderEmail, ...mail,
         attachments: [{ filename: `${rfqFileName(base.rfqNo, base.title)}.xlsx`, content: await rfqWorkbook(doc), contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }],
       });
     } catch (e) {
       error = e instanceof Error ? e.message.slice(0, 300) : "알 수 없는 오류";
     }
-    await db.rfqSend.create({ data: { rfqId: input.id, partnerId: p.id, partnerName: p.name, email: p.email.trim(), language, ok: !error, error, sentBy: ctx.actorId } });
-    results.push({ partnerId: p.id, partnerName: p.name, email: p.email.trim(), ok: !error, error });
+    await db.rfqSend.create({ data: { rfqId: input.id, vendorId: v.id, partnerName: v.name, email: v.email, language: "ko", ok: !error, error, sentBy: ctx.actorId } });
+    results.push({ vendorId: v.id, vendorName: v.name, email: v.email, ok: !error, error });
   }
   await db.$transaction((tx) => recordAudit(tx, {
     actorId: ctx.actorId, action: "SEND", entity: "Rfq", entityId: input.id,
-    after: { rfqNo: base.rfqNo, sent: results.filter((r) => r.ok).map((r) => r.partnerName), failed: results.filter((r) => !r.ok).map((r) => r.partnerName) },
+    after: { rfqNo: base.rfqNo, sent: results.filter((r) => r.ok).map((r) => r.vendorName), failed: results.filter((r) => !r.ok).map((r) => r.vendorName) },
   }));
   return results;
+}
+
+// ── 견적 업체 목록 ─────────────────────────────────
+const DUP = (email: string) => new BusinessError("DUPLICATE", `이미 목록에 있는 이메일입니다(${email}). 목록에서 수정하세요.`, "email");
+const VGONE = () => new BusinessError("NOT_FOUND", "없는 업체입니다. 목록을 새로 고치세요.");
+
+/** 여러 업체를 목록 끝에 차례로 추가한다. 이미 있는 이메일은 건너뛴다 */
+export async function addVendors(db: Db, vendors: VendorData[], ctx: Context) {
+  return db.$transaction(async (tx) => {
+    const [top] = await tx.$queryRaw<{ next: number }[]>`SELECT coalesce(max("sortOrder"), 0)::int + 1 AS next FROM "RfqVendor"`;
+    let order = top!.next;
+    const added: string[] = [], existed: string[] = [];
+    for (const v of vendors) {
+      const rows = await tx.$queryRaw<{ id: string }[]>`
+        INSERT INTO "RfqVendor"(id, sourcing, name, contact, title, email, "sortOrder", "updatedAt")
+        VALUES (gen_random_uuid(), ${v.sourcing}, ${v.name}, ${v.contact}, ${v.title}, ${v.email}, ${order}, now())
+        ON CONFLICT ((lower(btrim(email)))) DO NOTHING RETURNING id::text`;
+      if (!rows[0]) { existed.push(v.name); continue; }
+      await recordAudit(tx, { actorId: ctx.actorId, action: "CREATE", entity: "RfqVendor", entityId: rows[0].id, after: v });
+      added.push(v.name); order++;
+    }
+    return { added: added.length, existed };
+  });
+}
+
+export async function updateVendor(db: Db, { id, ...input }: UpdateVendorInput, ctx: Context) {
+  await db.$transaction(async (tx) => {
+    const before = await tx.rfqVendor.findUnique({ where: { id } });
+    if (!before) throw VGONE();
+    const dup = await tx.$queryRaw<{ id: string }[]>`SELECT id::text FROM "RfqVendor" WHERE lower(btrim(email)) = lower(btrim(${input.email})) AND id <> ${id}::uuid LIMIT 1`;
+    if (dup[0]) throw DUP(input.email);
+    const after = await tx.rfqVendor.update({ where: { id }, data: input });
+    await recordAudit(tx, { actorId: ctx.actorId, action: "UPDATE", entity: "RfqVendor", entityId: id, before, after });
+  });
+}
+
+/** 보낸 적이 없는 업체만 지운다. 보낸 적이 있으면 '사용 안 함'으로 바꾸라고 안내한다 */
+export async function deleteVendor(db: Db, id: string, ctx: Context) {
+  await db.$transaction(async (tx) => {
+    const before = await tx.rfqVendor.findUnique({ where: { id }, include: { _count: { select: { sends: true } } } });
+    if (!before) throw VGONE();
+    if (before._count.sends) throw new BusinessError("IN_USE", `${before.name}에는 보낸 기록이 있어 지울 수 없습니다. '사용'을 꺼서 목록에서 숨기세요.`);
+    await tx.rfqVendor.delete({ where: { id } });
+    await recordAudit(tx, { actorId: ctx.actorId, action: "DELETE", entity: "RfqVendor", entityId: id, before: { sourcing: before.sourcing, name: before.name, contact: before.contact, title: before.title, email: before.email } });
+  });
 }

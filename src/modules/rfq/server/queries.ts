@@ -24,8 +24,8 @@ export async function listRfqs(db: Db, f: RfqFilter) {
   const rows = await db.$queryRaw<RfqRow[]>`
     SELECT r.id::text, r."rfqNo", r.title, coalesce(p.name, '') AS customer, coalesce(r."dueDate"::text, '') AS "dueDate",
       (SELECT count(*)::int FROM "RfqLine" l WHERE l."rfqId" = r.id) AS "lineCount",
-      (SELECT count(DISTINCT s."partnerId")::int FROM "RfqSend" s WHERE s."rfqId" = r.id AND s.ok) AS "sentOk",
-      (SELECT count(*)::int FROM (SELECT DISTINCT ON (s."partnerId") s.ok FROM "RfqSend" s WHERE s."rfqId" = r.id ORDER BY s."partnerId", s."sentAt" DESC) x WHERE NOT x.ok) AS "sentFail",
+      (SELECT count(DISTINCT coalesce(s."vendorId", s."partnerId"))::int FROM "RfqSend" s WHERE s."rfqId" = r.id AND s.ok) AS "sentOk",
+      (SELECT count(*)::int FROM (SELECT DISTINCT ON (coalesce(s."vendorId", s."partnerId")) s.ok FROM "RfqSend" s WHERE s."rfqId" = r.id ORDER BY coalesce(s."vendorId", s."partnerId"), s."sentAt" DESC) x WHERE NOT x.ok) AS "sentFail",
       r."createdBy"::text AS "createdBy", u.name AS "creatorName", r."createdAt"
     FROM "Rfq" r LEFT JOIN "Partner" p ON p.id = r."customerId" JOIN "User" u ON u.id = r."createdBy"
     WHERE ${w}
@@ -47,16 +47,17 @@ export async function getRfq(db: Db, id: string) {
     id: r.id, version: r.version, rfqNo: r.rfqNo, title: r.title, customerId: r.customerId ?? "", customer: r.customer?.name ?? "",
     dueDate: r.dueDate ? fromDbDate(r.dueDate) : "", note: r.note, createdBy: r.createdBy, creatorName: r.creator.name, createdAt: r.createdAt,
     lines: r.lines.map(({ condition, pn, pn2, itemName, quantity, note }) => ({ condition, pn, pn2, itemName, quantity, note })),
-    sends: r.sends.map((s) => ({ id: s.id, partnerId: s.partnerId, partnerName: s.partnerName, email: s.email, language: s.language, ok: s.ok, error: s.error, senderName: s.sender.name, sentAt: s.sentAt.toISOString() })),
+    sends: r.sends.map((s) => ({ id: s.id, vendorId: s.vendorId, partnerName: s.partnerName, email: s.email, language: s.language, ok: s.ok, error: s.error, senderName: s.sender.name, sentAt: s.sentAt.toISOString() })),
   };
 }
 export type RfqDetail = NonNullable<Awaited<ReturnType<typeof getRfq>>>;
 
-/** 업체 선택 목록: 사용 중인 매입처 */
-export const listVendors = (db: Db) =>
-  db.partner.findMany({ where: { isPurchase: true, isActive: true }, select: { id: true, name: true, email: true, contact: true, sourcing: true }, orderBy: [{ name: "asc" }, { id: "asc" }] });
+/** 견적 업체 목록. activeOnly 면 보낼 수 있는 업체만 */
+export const listVendors = (db: Db, { activeOnly }: { activeOnly: boolean }) =>
+  db.rfqVendor.findMany({
+    where: activeOnly ? { isActive: true } : {},
+    select: { id: true, sourcing: true, name: true, contact: true, title: true, email: true, isActive: true, _count: { select: { sends: true } } },
+    orderBy: [{ sourcing: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
+  });
 export type Vendor = Awaited<ReturnType<typeof listVendors>>[number];
 
-/** 고객 선택 목록: 사용 중인 매출처 */
-export const listCustomers = (db: Db) =>
-  db.partner.findMany({ where: { isSales: true, isActive: true }, select: { id: true, name: true }, orderBy: [{ name: "asc" }, { id: "asc" }] });

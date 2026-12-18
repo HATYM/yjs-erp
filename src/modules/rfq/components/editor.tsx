@@ -5,15 +5,15 @@ import { useId, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
-import { blankLine, isBlankLine, LINE_KEYS, lineProblems, MAX_LINES, parsePastedItems, type LineInput, type LineKey } from "../lib";
+import { blankLine, CONDITIONS, isBlankLine, LINE_KEYS, lineProblems, MAX_LINES, normalizeCondition, parsePastedItems, type LineInput, type LineKey } from "../lib";
 import { createRfqAction, updateRfqAction } from "../server/actions";
 
 const ctl = "w-full rounded-sm border border-line bg-surface px-2.5 py-1.5 text-[13.5px] text-ink aria-invalid:border-danger";
-const cellCtl = "w-full min-w-0 rounded-sm border border-transparent bg-transparent px-1.5 py-1 text-[13px] text-ink hover:border-line focus:border-ar focus:bg-surface aria-invalid:border-danger aria-invalid:bg-danger-tint";
+const cellCtl = "w-full min-w-0 rounded-sm border border-transparent bg-transparent px-1.5 py-1 text-center text-[13px] text-ink hover:border-line focus:border-ar focus:bg-surface aria-invalid:border-danger aria-invalid:bg-danger-tint";
 const lbl = "text-xs font-medium text-muted";
-const th = "border-b border-line bg-sunk px-1.5 py-2 text-left text-[11.5px] font-semibold whitespace-nowrap text-muted";
+const th = "border-b border-line bg-sunk px-1.5 py-2 text-center text-[11.5px] font-semibold whitespace-nowrap text-muted";
 const COLS: { key: LineKey; label: string; w: string }[] = [
-  { key: "condition", label: "Condition", w: "w-[90px]" }, { key: "pn", label: "P/N", w: "w-[140px]" }, { key: "pn2", label: "P/N#2", w: "w-[130px]" },
+  { key: "condition", label: "Condition", w: "w-[104px]" }, { key: "pn", label: "P/N", w: "w-[140px]" }, { key: "pn2", label: "P/N#2", w: "w-[130px]" },
   { key: "itemName", label: "제품명", w: "min-w-[240px]" }, { key: "quantity", label: "수량", w: "w-[70px]" }, { key: "note", label: "비고", w: "min-w-[140px]" },
 ];
 
@@ -32,7 +32,7 @@ function Labeled({ label, error, children, className }: { label: string; error?:
 }
 
 /** 견적요청 작성·수정. 품목은 엑셀에서 복사해 표에 바로 붙여 넣을 수 있다 */
-export function RfqEditor({ initial, customers, cancelHref }: { initial: EditorRfq; customers: { id: string; name: string }[]; cancelHref: string }) {
+export function RfqEditor({ initial, cancelHref, prefix }: { initial: EditorRfq; cancelHref: string; prefix: string }) {
   const router = useRouter();
   const [v, setV] = useState(initial);
   let seed = 0;
@@ -40,6 +40,7 @@ export function RfqEditor({ initial, customers, cancelHref }: { initial: EditorR
   const [nextKey, setNextKey] = useState(seed);
   const [notice, setNotice] = useState("");
   const [checked, setChecked] = useState(false);
+  const [selected, setSelected] = useState<Set<number>>(new Set());
   const editing = !!initial.id;
   const { busy, error, fields, run } = useAction(editing ? updateRfqAction : createRfqAction, (r) => router.push(`/rfq/${r.id}?saved=1`));
 
@@ -82,7 +83,13 @@ export function RfqEditor({ initial, customers, cancelHref }: { initial: EditorR
   }
   const setCell = (i: number, key: LineKey, value: string) => setRows((p) => p.map((r, j) => (j === i ? { ...r, [key]: value } : r)));
   const addRows = (n: number) => { setRows((p) => [...p, ...keyed(Array.from({ length: n }, blankLine), nextKey)].slice(0, MAX_LINES)); setNextKey((k) => k + n); };
-  const removeRow = (i: number) => setRows((p) => (p.length > 1 ? p.filter((_, j) => j !== i) : [{ ...blankLine(), key: p[0]!.key }]));
+const removeSelected = () => {
+    setRows((p) => { const left = p.filter((r) => !selected.has(r.key)); return left.length ? left : keyed([blankLine()], nextKey); });
+    setNextKey((k) => k + 1);
+    setSelected(new Set());
+  };
+  const toggleRow = (key: number, on: boolean) => setSelected((s) => { const n = new Set(s); if (on) n.add(key); else n.delete(key); return n; });
+  const allSelected = rows.length > 0 && rows.every((r) => selected.has(r.key));
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -96,11 +103,7 @@ export function RfqEditor({ initial, customers, cancelHref }: { initial: EditorR
       {error && <p role="alert" className="rounded-lg border border-danger bg-danger-tint px-[18px] py-3 text-danger">{error.message}</p>}
       <section className="grid grid-cols-4 gap-3 rounded-lg border border-line bg-surface p-[18px] max-[760px]:grid-cols-1">
         <h2 className="col-span-full text-[15px] font-bold">기본 정보</h2>
-        <Labeled label="요청 제목" error={fields.title} className="col-span-2 max-[760px]:col-span-1">{(id) => <input id={id} className={ctl} value={v.title} maxLength={200} placeholder="예: HPE DL380 Gen11 디스크 증설" aria-invalid={!!fields.title} onChange={(e) => set("title", e.target.value)} />}</Labeled>
-        <Labeled label="고객 (선택)" error={fields.customerId}>{(id) => (
-          <select id={id} className={ctl} value={v.customerId} onChange={(e) => set("customerId", e.target.value)}>
-            <option value="">선택 안 함</option>{customers.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>)}</Labeled>
+        <Labeled label={`요청 제목 — ${prefix}뒤에 제조사와 대표 항목을 쓰세요`} error={fields.title} className="col-span-3 max-[760px]:col-span-1">{(id) => <input id={id} className={ctl} value={v.title} maxLength={200} placeholder={`${prefix}HPE 900GB SAS HDD`} aria-invalid={!!fields.title} onChange={(e) => set("title", e.target.value)} />}</Labeled>
         <Labeled label="회신 기한 (선택)" error={fields.dueDate}>{(id) => <input id={id} type="date" className={ctl} value={v.dueDate} aria-invalid={!!fields.dueDate} onChange={(e) => set("dueDate", e.target.value)} />}</Labeled>
         <Labeled label="비고 (메일과 엑셀에 함께 나갑니다)" error={fields.note} className="col-span-full">{(id) => <textarea id={id} rows={2} className={ctl} value={v.note} maxLength={2000} onChange={(e) => set("note", e.target.value)} />}</Labeled>
       </section>
@@ -109,9 +112,10 @@ export function RfqEditor({ initial, customers, cancelHref }: { initial: EditorR
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-[15px] font-bold">품목 <span className="text-[12.5px] font-normal text-muted">{used.length}줄</span></h2>
           <div className="flex flex-wrap gap-1.5">
-            <Button size="sm" onClick={() => addRows(1)}>+ 줄 추가</Button>
-            <Button size="sm" onClick={() => addRows(10)}>+ 10줄</Button>
-            <Button size="sm" variant="danger" disabled={!used.length} onClick={() => { if (!confirm("품목을 모두 지우시겠습니까?")) return; setRows(keyed([blankLine(), blankLine(), blankLine()], nextKey)); setNextKey((k) => k + 3); }}>모두 지우기</Button>
+            <Button size="sm" onClick={() => addRows(1)}>항목 추가</Button>
+            <Button size="sm" onClick={() => addRows(10)}>+10줄</Button>
+            <Button size="sm" variant="danger" disabled={!selected.size} onClick={removeSelected}>선택삭제{selected.size ? ` (${selected.size})` : ""}</Button>
+            <Button size="sm" variant="danger" disabled={!used.length} onClick={() => { if (!confirm("품목을 모두 지우시겠습니까?")) return; setRows(keyed([blankLine(), blankLine(), blankLine()], nextKey)); setNextKey((k) => k + 3); setSelected(new Set()); }}>모두지우기</Button>
           </div>
         </div>
         <label className="flex flex-col gap-1">
@@ -123,26 +127,38 @@ export function RfqEditor({ initial, customers, cancelHref }: { initial: EditorR
         {fields.lines && <p role="alert" className="text-[12.5px] text-danger">{fields.lines}</p>}
         <div className="overflow-auto">
           <table className="w-full min-w-[880px] table-fixed text-[13px]" data-testid="rfq-lines">
-            <colgroup><col className="w-[38px]" />{COLS.map((c) => <col key={c.key} className={c.w} />)}<col className="w-[40px]" /></colgroup>
-            <thead><tr><th className={th}>#</th>{COLS.map((c) => <th key={c.key} className={th}>{c.label}</th>)}<th className={th} /></tr></thead>
+            <colgroup><col className="w-[34px]" /><col className="w-[34px]" />{COLS.map((c) => <col key={c.key} className={c.w} />)}</colgroup>
+            <thead><tr>
+              <th className={th}><input type="checkbox" aria-label="품목 전체 선택" checked={allSelected} onChange={(e) => setSelected(e.target.checked ? new Set(rows.map((r) => r.key)) : new Set())} /></th>
+              <th className={th}>#</th>{COLS.map((c) => <th key={c.key} className={th}>{c.label}</th>)}
+            </tr></thead>
             <tbody>
               {rows.map((r, i) => {
                 const problems = checked && !isBlankLine(r) ? lineProblems(r) : {};
                 const serverIdx = used.indexOf(r);
                 return (
-                  <tr key={r.key} className="border-b border-line">
+                  <tr key={r.key} className={cn("border-b border-line", selected.has(r.key) && "bg-ar-tint/40")}>
+                    <td className="text-center"><input type="checkbox" aria-label={`${i + 1}번 줄 선택`} checked={selected.has(r.key)} onChange={(e) => toggleRow(r.key, e.target.checked)} /></td>
                     <td className="px-1.5 text-center text-[11.5px] text-muted">{i + 1}</td>
                     {COLS.map((c) => {
                       const msg = problems[c.key] ?? (serverIdx >= 0 ? fields[`lines.${serverIdx}.${c.key}`] : undefined);
+                      if (c.key === "condition") return (
+                        <td key={c.key} className="px-0.5 py-0.5">
+                          <select aria-label={`${i + 1}번 ${c.label}`} className={cellCtl} value={r.condition} onChange={(e) => setCell(i, "condition", e.target.value)}>
+                            <option value="">-</option>
+                            {CONDITIONS.map((o) => <option key={o}>{o}</option>)}
+                            {r.condition && !(CONDITIONS as readonly string[]).includes(r.condition) && <option>{r.condition}</option>}
+                          </select>
+                        </td>
+                      );
                       return (
                         <td key={c.key} className="px-0.5 py-0.5">
-                          <input aria-label={`${i + 1}번 ${c.label}`} title={msg} className={cn(cellCtl, c.key === "quantity" && "text-right")} value={r[c.key]}
+                          <input aria-label={`${i + 1}번 ${c.label}`} title={msg} className={cellCtl} value={r[c.key]}
                             inputMode={c.key === "quantity" ? "numeric" : undefined} aria-invalid={!!msg}
                             onChange={(e) => setCell(i, c.key, e.target.value)} onPaste={(e) => onCellPaste(e, i, c.key)} />
                         </td>
                       );
                     })}
-                    <td className="text-center"><button type="button" aria-label={`${i + 1}번 줄 삭제`} className="px-1 text-[16px] leading-none text-muted hover:text-danger" onClick={() => removeRow(i)}>×</button></td>
                   </tr>
                 );
               })}
@@ -168,6 +184,7 @@ function shiftColumns(text: string, start: LineKey): LineInput[] {
     const l = blankLine();
     line.split("\t").forEach((c, i) => { const k = LINE_KEYS[from + i]; if (k) l[k] = c.trim(); });
     if (l.quantity) l.quantity = l.quantity.replace(/\s*(ea|개|식|set|pcs?)\.?$/i, "");
+    l.condition = normalizeCondition(l.condition);
     return l;
   });
 }

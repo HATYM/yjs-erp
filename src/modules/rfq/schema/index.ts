@@ -30,9 +30,25 @@ export const updateRfqSchema = z.object({ ...fields, id: z.uuid(), version: z.nu
 export const rfqIdSchema = z.object({ id: z.uuid() });
 export const sendRfqSchema = z.object({
   id: z.uuid(),
-  partnerIds: z.array(z.uuid()).min(1, "보낼 업체를 한 곳 이상 고르세요.").max(MAX_VENDORS, `한 번에 ${MAX_VENDORS}곳까지 보낼 수 있습니다.`)
+  vendorIds: z.array(z.uuid()).min(1, "보낼 업체를 한 곳 이상 고르세요.").max(MAX_VENDORS, `한 번에 ${MAX_VENDORS}곳까지 보낼 수 있습니다.`)
     .transform((ids) => [...new Set(ids)]),
 });
 export type RfqInput = z.output<typeof createRfqSchema>;
 export type UpdateRfqInput = z.output<typeof updateRfqSchema>;
 export type SendRfqInput = z.output<typeof sendRfqSchema>;
+
+// ── 견적 업체 ─────────────────────────────────────
+const vendorFields = {
+  sourcing: z.enum(["국내", "해외"], { error: "구분은 국내 또는 해외로 고르세요." }),
+  name: z.string().trim().min(1, "업체명을 입력하세요.").max(100, "100자 이하로 입력하세요."),
+  contact: str(50),
+  title: str(30),
+  email: z.string().trim().toLowerCase().pipe(z.email("이메일 형식이 맞지 않습니다. 예: name@company.co.kr").max(200)),
+};
+export const vendorSchema = z.object(vendorFields);
+/** 엑셀에서 붙여 넣은 여러 업체(화면에서 parsePastedVendors 로 나눈 것) */
+export const addVendorsSchema = z.object({ vendors: z.array(vendorSchema).min(1, "추가할 업체가 없습니다.").max(500, "한 번에 500곳까지 추가할 수 있습니다.") });
+export const updateVendorSchema = z.object({ ...vendorFields, id: z.uuid(), isActive: z.boolean() });
+export const vendorIdSchema = z.object({ id: z.uuid() });
+export type VendorData = z.output<typeof vendorSchema>;
+export type UpdateVendorInput = z.output<typeof updateVendorSchema>;

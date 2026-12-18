@@ -7,6 +7,21 @@ export type Sourcing = (typeof SOURCINGS)[number];
 export const SOURCING_LABEL: Record<Sourcing | "", string> = { 국내: "국내 업체", 해외: "해외 업체", "": "구분 없음" };
 export const SOURCING_HINT: Record<Sourcing | "", string> = { 국내: "국내 재고 운영", 해외: "해외 소싱", "": "" };
 
+/** 품목 상태(Condition) 콤보박스 */
+export const CONDITIONS = ["New", "Bulk", "Refur", "Renew"] as const;
+const CONDITION_ALIASES: [RegExp, (typeof CONDITIONS)[number]][] = [
+  [/^(new|신품|새제품|정품)$/i, "New"], [/^(bulk|벌크)$/i, "Bulk"],
+  [/^(refur|refurb(ished)?|ref|리퍼(브)?|중고)$/i, "Refur"], [/^(renew(ed)?|리뉴(얼)?)$/i, "Renew"],
+];
+/** 붙여 넣은 Condition 을 목록 값으로 맞춘다. 모르는 값은 그대로 둔다 */
+export function normalizeCondition(text: string): string {
+  const t = text.trim();
+  return CONDITION_ALIASES.find(([re]) => re.test(t))?.[1] ?? t;
+}
+
+/** 요청 제목 앞머리: [견적요청_용진솔루션] 뒤에 제조사·대표 항목을 쓴다 */
+export const titlePrefix = (company: string) => `[견적요청_${company.replace(/^(주식회사|\(주\))\s*/, "").trim() || "회사"}] `;
+
 export const MAX_LINES = 300;
 export const MAX_VENDORS = 50;
 export const PAGE_SIZE = 20;
@@ -94,6 +109,7 @@ export function parsePastedItems(text: string): ParsedPaste {
       cells.forEach((c, i) => { const k = TEMPLATE_ORDER[i]; if (k && k !== "skip") line[k] = c; });
     }
     line.quantity = line.quantity.replace(/\s*(ea|개|식|set|pcs?)\.?$/i, "");
+    line.condition = normalizeCondition(line.condition);
     if (!line.itemName && !line.pn && !line.quantity) { skipped++; continue; }
     lines.push(line);
   }
@@ -133,5 +149,48 @@ export function rfqHref(f: RfqFilter, patch: Partial<RfqFilter> = {}): string {
   return s ? `/rfq?${s}` : "/rfq";
 }
 
-/** 파일 이름: (견적요청) 261218#01 제목 */
-export const rfqFileName = (rfqNo: string, title: string) => `(견적요청) ${rfqNo} ${title}`.replace(/[\\/:*?"<>|]/g, "_").slice(0, 150);
+/** 파일 이름: 제목 261218#01 (제목에 [견적요청_…] 이 없으면 붙인다) */
+export const rfqFileName = (rfqNo: string, title: string) =>
+  `${/견적요청/.test(title) ? title : `(견적요청) ${title}`} ${rfqNo}`.replace(/[\\/:*?"<>|]/g, "_").slice(0, 150);
+
+/** 메일 제목: 요청 제목 그대로 + 번호 */
+export const rfqSubject = (rfqNo: string, title: string) => `${/견적요청/.test(title) ? title : `[견적요청] ${title}`} (${rfqNo})`;
+
+// ── 견적 업체 ─────────────────────────────────────
+export type VendorInput = { sourcing: string; name: string; contact: string; title: string; email: string };
+/** 인사말 받는 사람: 가업체 홍길동 팀장님 / 나업체 김철수 님 / 다업체 담당자님 */
+export function greetingName(v: { name: string; contact: string; title: string }): string {
+  const contact = v.contact.trim(), title = v.title.trim().replace(/님$/, "");
+  if (!contact) return `${v.name} 담당자님`;
+  return title ? `${v.name} ${contact} ${title}님` : `${v.name} ${contact} 님`;
+}
+
+const VENDOR_HEADER: [keyof VendorInput, RegExp][] = [
+  ["sourcing", /^(구분|소싱|국내\/?해외)$/], ["name", /^(업체(명)?|회사(명)?|상호)$/], ["contact", /^(담당자|성명|이름)$/],
+  ["title", /^(직함|직급|직위|호칭)$/], ["email", /^(이메일|e-?mail|메일)$/i],
+];
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+
+/**
+ * 업체 목록 붙여넣기(엑셀 표): 구분·업체·담당자·직함·이메일. 첫 줄 머리글이 있으면 이름으로 맞추고, 없으면 이 순서로 읽는다.
+ * 구분은 국내·해외만 받는다. 문제 있는 줄은 errors 로 돌려준다(줄 번호는 1부터).
+ */
+export function parsePastedVendors(text: string): { vendors: VendorInput[]; errors: string[] } {
+  const rows = splitTsv(text).map((r) => r.map((c) => c.trim())).filter((r) => r.some(Boolean));
+  let order: (keyof VendorInput | null)[] = ["sourcing", "name", "contact", "title", "email"];
+  let start = 0;
+  const head = rows[0]?.map((c) => VENDOR_HEADER.find(([, re]) => re.test(c))?.[0] ?? null);
+  if (head && head.filter(Boolean).length >= 2) { order = head; start = 1; }
+  const vendors: VendorInput[] = [], errors: string[] = [];
+  rows.slice(start).forEach((cells, i) => {
+    const v: VendorInput = { sourcing: "", name: "", contact: "", title: "", email: "" };
+    cells.forEach((c, j) => { const k = order[j]; if (k) v[k] = c; });
+    const line = `${start + i + 1}번째 줄`;
+    v.sourcing = /해외/.test(v.sourcing) ? "해외" : /국내/.test(v.sourcing) ? "국내" : v.sourcing;
+    if (v.sourcing !== "국내" && v.sourcing !== "해외") errors.push(`${line}: 구분은 국내 또는 해외로 쓰세요. (${v.sourcing || "비어 있음"})`);
+    else if (!v.name) errors.push(`${line}: 업체명이 비어 있습니다.`);
+    else if (!EMAIL.test(v.email)) errors.push(`${line}: ${v.name}의 이메일 형식이 맞지 않습니다. (${v.email || "비어 있음"})`);
+    else vendors.push(v);
+  });
+  return { vendors, errors };
+}
