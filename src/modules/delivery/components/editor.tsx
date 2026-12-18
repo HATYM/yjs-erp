@@ -18,6 +18,8 @@ type Line = { key: number; pn: string; description: string; remark: string; quan
 
 const input = "w-full rounded-sm border border-line bg-surface px-2.5 py-1.5 text-[13.5px] text-ink aria-invalid:border-danger";
 const label = "mt-2 mb-1 block text-xs font-medium text-muted";
+/** 입력 칸 두 개를 한 줄에 */
+const pair = "grid grid-cols-2 items-start gap-x-3";
 const h2 = "mt-5 mb-2.5 border-b border-line pb-2 text-[15px] font-bold first:mt-0";
 let keySeq = 0;
 const blankLine = (): Line => ({ key: ++keySeq, pn: "", description: "", remark: "", quantity: "1" });
@@ -158,7 +160,10 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
         {readOnly && <p className="mb-3 rounded-md bg-sunk px-3 py-2 text-[13px]">저장된 납품확인서를 보는 중입니다. 고치려면 이력에서 <b>수정</b>을 누르세요.</p>}
         {editing && <p className="mb-3 font-bold text-ar" role="status">기존 이력 수정 중</p>}
         <h2 className={h2}>01 보내는 곳</h2>
+        {/* 납품일자·담당자 / 회사명·연락처 두 줄. 직접입력 칸은 고른 칸 아래에 붙는다 */}
+        <div className={pair}>
         {field("noteDate", "납품일자", "date")}
+        <div>
         <label className={label} htmlFor="f-staff">담당자</label>
         <select id="f-staff" className={input} value={senderPick} aria-invalid={!!err.senderName}
           onChange={(e) => {
@@ -187,6 +192,8 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
         )}
         {senderPick === "manual" && d.companyMode !== "manual" && field("senderName", "담당자명 직접입력")}
         {err.senderName && senderPick !== "manual" && <p className="text-[12.5px] text-danger">{err.senderName}</p>}
+        </div>
+        <div>
         <label className={label} htmlFor="f-companyMode">회사명</label>
         <select id="f-companyMode" className={input} value={d.companyMode}
           onChange={(e) => set(e.target.value === "manual" ? { companyMode: "manual", senderCompany: "", senderAddress: "" } : { companyMode: "default", senderCompany: DEFAULT_SENDER.company, senderAddress: DEFAULT_SENDER.address })}>
@@ -202,6 +209,9 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
             {err.senderCompany && <p className="text-[12.5px] text-danger">{err.senderCompany}</p>}
           </div>
         )}
+        </div>
+        {field("senderPhone", "연락처")}
+        </div>
         <label className={label} htmlFor="f-senderAddress">회사 주소</label>
         <div className="flex gap-1.5">
           <input id="f-senderAddress" className={cn(input, d.companyMode === "default" && "bg-sunk text-muted")} readOnly={d.companyMode === "default"} aria-invalid={!!err.senderAddress}
@@ -210,7 +220,6 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
         </div>
         {d.companyMode === "default" && <p className="mt-1 text-xs text-muted">회사명에서 직접입력을 고르면 주소를 입력할 수 있습니다.</p>}
         {err.senderAddress && <p className="text-[12.5px] text-danger">{err.senderAddress}</p>}
-        {field("senderPhone", "연락처")}
         <Button size="sm" className="mt-2" onClick={() => set({ companyMode: "default", senderCompany: DEFAULT_SENDER.company, senderAddress: DEFAULT_SENDER.address })}>회사 기본값 복원</Button>
 
         <h2 className={h2}>02 납품품목</h2>
@@ -224,11 +233,15 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
         <Button size="sm" onClick={() => setLines((ls) => [...ls, blankLine()])}>+ 제품 추가</Button>
 
         <h2 className={h2}>03 배송 정보</h2>
-        <label className={label} htmlFor="f-method">배송 방법</label>
-        <select id="f-method" className={input} value={d.method} onChange={(e) => set({ method: e.target.value })}>
-          {[...new Set([...METHODS, d.method])].map((m) => <option key={m}>{m}</option>)}
-        </select>
-        {field("boxCount", "BOX 수량", "number")}
+        <div className={pair}>
+          <div>
+            <label className={label} htmlFor="f-method">배송 방법</label>
+            <select id="f-method" className={input} value={d.method} onChange={(e) => set({ method: e.target.value })}>
+              {[...new Set([...METHODS, d.method])].map((m) => <option key={m}>{m}</option>)}
+            </select>
+          </div>
+          {field("boxCount", "BOX 수량", "number")}
+        </div>
 
         <h2 className={h2}>04 받는 곳</h2>
         {canWrite && !readOnly && <RecipientSearch onPick={pickRecipient} />}
@@ -240,10 +253,12 @@ export function DeliveryEditor({ initial, blank, senders, canWrite, readOnly, au
           </div>
           {err.destAddress && <p className="text-[12.5px] text-danger">{err.destAddress}</p>}
         </div>
-        {recipientField("receiverCompany", "회사명")}
-        {recipientField("receiverName", "담당자")}
-        {field("receiverTitle", "직함")}
-        {field("receiverPhone", "연락처")}
+        <div className={pair}>
+          {recipientField("receiverCompany", "회사명")}
+          {recipientField("receiverName", "담당자")}
+          {field("receiverTitle", "직함")}
+          {field("receiverPhone", "연락처")}
+        </div>
 
         <h2 className={h2}>05 출력</h2>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[13px]">
