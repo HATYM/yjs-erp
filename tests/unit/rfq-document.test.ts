@@ -43,7 +43,12 @@ it("엑셀: 회사 견적요청서 양식의 셀 서식", async () => {
   expect(ws.getCell("A13").value).toBe("비고");
   expect(ws.getCell("B13").value).toBe("급함 <긴급>");
   expect(ws.getCell("A13").border).toMatchObject({ top: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } });
-  expect(ws.getCell("H15").border).toMatchObject({ bottom: { style: "thin" }, right: { style: "thin" } });
+  // 비고 칸 바깥 테두리: B~H 윗줄, 아랫줄, B 왼쪽, H 오른쪽 (병합해도 칸마다 따로)
+  const edge = (addr: string) => Object.keys(ws.getCell(addr).border ?? {}).filter((k) => (ws.getCell(addr).border as Record<string, unknown>)[k]).sort().join(",");
+  expect(["B13", "C13", "E13", "H13"].map(edge)).toEqual(["left,top", "top", "top", "right,top"]);
+  expect(["B14", "D14", "H14"].map(edge)).toEqual(["left", "", "right"]);
+  expect(["B15", "G15", "H15"].map(edge)).toEqual(["bottom,left", "bottom", "bottom,right"]);
+  expect(["A13", "A14", "A15"].map(edge)).toEqual(["left,right,top", "left,right", "bottom,left,right"]);
   expect(ws.pageSetup).toMatchObject({ orientation: "landscape", paperSize: 9, fitToWidth: 1 });
   // 시트 전체 흰색 단색 채우기(눈금선 감춤): 쓰지 않은 칸·글자 칸·비고 칸 모두 흰색, 머리글·단가 칸은 제 색
   for (const addr of ["A1", "A3", "E3", "H7", "G9", "B13", "J5", "Z40"]) expect(ws.getCell(addr).fill).toMatchObject({ type: "pattern", pattern: "solid", fgColor: { argb: "FFFFFFFF" } });

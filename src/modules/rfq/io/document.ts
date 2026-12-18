@@ -78,16 +78,18 @@ export async function rfqWorkbook(d: RfqDoc): Promise<Buffer> {
 
   // 품목 아래 한 줄 띄고 비고 칸(A: 비고, B~H 3줄 병합, 바깥 테두리)
   const n = 9 + lines.length + 1;
-  ws.mergeCells(`B${n}:H${n + 2}`); // 병합한 뒤에 칸마다 테두리를 줘야 바깥 테두리가 남는다
+  // 병합한 칸들은 서식 객체 하나를 함께 쓴다(ExcelJS). 칸마다 새 서식 객체를 줘야 칸별 테두리(바깥 테두리)가 따로 남는다
+  ws.mergeCells(`B${n}:H${n + 2}`);
   for (let r = n; r <= n + 2; r++) {
     ws.getRow(r).height = 27;
     for (let c = 1; c <= 8; c++) {
-      const cell = ws.getRow(r).getCell(c);
-      cell.font = f11;
-      cell.alignment = c === 1 ? { vertical: "middle" } : { vertical: "middle", wrapText: true };
-      cell.border = {
-        ...(r === n ? { top: thin } : {}), ...(r === n + 2 ? { bottom: thin } : {}),
-        ...(c <= 2 ? { left: thin } : {}), ...(c === 1 || c === 8 ? { right: thin } : {}),
+      ws.getRow(r).getCell(c).style = {
+        font: f11, fill: white,
+        alignment: c === 1 ? { vertical: "middle" } : { vertical: "middle", wrapText: true },
+        border: {
+          ...(r === n ? { top: thin } : {}), ...(r === n + 2 ? { bottom: thin } : {}),
+          ...(c <= 2 ? { left: thin } : {}), ...(c === 1 || c === 8 ? { right: thin } : {}),
+        },
       };
     }
   }
