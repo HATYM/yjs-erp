@@ -23,11 +23,27 @@ export function normalizeCondition(text: string): string {
   const known = CONDITIONS.filter((c) => parts.includes(c));
   return [...known, ...parts.filter((p) => !(CONDITIONS as readonly string[]).includes(p))].join(", ");
 }
+/** 회사 이름의 법인 표시를 뗀다: 주식회사 용진솔루션 → 용진솔루션 */
+export const shortCompany = (name: string) => name.replace(/^\s*(주식회사|\(주\)|㈜)\s*|\s*(주식회사|\(주\)|㈜)\s*$/g, "").trim();
+/** 견적요청서에 쓰는 회사 이름: ㈜용진솔루션 */
+export const companyMark = (name: string) => (shortCompany(name) ? `㈜${shortCompany(name)}` : "");
+
+/**
+ * Condition 을 여러 개 고른 품목은 Condition 마다 한 줄로 펼친다(메일·엑셀).
+ * New, Bulk · P28352-B21 · 6 → New · P28352-B21 · 6 / Bulk · P28352-B21 · 6
+ */
+export function expandConditions<T extends { condition: string }>(lines: T[]): T[] {
+  return lines.flatMap((l) => {
+    const parts = normalizeCondition(l.condition).split(", ").filter(Boolean);
+    return parts.length > 1 ? parts.map((condition) => ({ ...l, condition })) : [l];
+  });
+}
+
 /** Condition 문자열 → 고른 값 목록 */
 export const conditionSet = (text: string) => new Set(normalizeCondition(text).split(", ").filter(Boolean));
 
 /** 요청 제목 앞머리: [견적요청_용진솔루션] 뒤에 제조사·대표 항목을 쓴다 */
-export const titlePrefix = (company: string) => `[견적요청_${company.replace(/^(주식회사|\(주\))\s*/, "").trim() || "회사"}] `;
+export const titlePrefix = (company: string) => `[견적요청_${shortCompany(company) || "회사"}] `;
 /** 새 요청 제목 서식. OOO 를 제조사·대표 항목으로 바꿔 쓴다 */
 export const TITLE_BLANK = "OOO";
 export const titleTemplate = (company: string) => `${titlePrefix(company)}제조사_${TITLE_BLANK}`;

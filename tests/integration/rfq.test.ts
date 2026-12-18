@@ -88,10 +88,11 @@ describe("견적요청 메일 발송", () => {
     expect(sent).toHaveLength(1);
     expect(sent[0]).toMatchObject({ to: "a@example.test", replyTo: "staff@example.test", subject: "[견적요청_용진솔루션] HPE 디스크 (261218#01)" });
     expect(sent[0]!.text.split("\n")[0]).toBe("가업체 홍길동 팀장님, 안녕하세요.");
-    expect(sent[0]!.text).toContain("010-1111-2222");
+    expect(sent[0]!.text.split("\n").at(-1)).toMatch(/ 드림$/);
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(new Uint8Array(sent[0]!.attachments![0]!.content).buffer);
-    expect(wb.worksheets[0]!.getCell("A4").value).toBe("To: 가업체");
+    expect(wb.worksheets[0]!.getCell("A3").value).toBe("To: 가업체");
+    expect(wb.worksheets[0]!.getCell("E4").value).toBe(`${(await owner.user.findFirstOrThrow({ where: { email: "staff@example.test" } })).name}(010-1111-2222, staff@example.test)`);
     expect(sent[0]!.attachments![0]!.filename).toBe("[견적요청_용진솔루션] HPE 디스크 261218#01.xlsx");
 
     await sendRfq(app, sendRfqSchema.parse({ id, vendorIds: [v["나업체"]] }), ctx, async (m) => { sent.push(m); });

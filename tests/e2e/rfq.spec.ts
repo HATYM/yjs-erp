@@ -127,13 +127,16 @@ test("견적요청: 엑셀 붙여넣기 → 저장 → 국내·해외 업체 여
   expect(ko).toMatchObject({ to: "domestic-vendor@example.test", replyTo: "sales@example.test", subject: expect.stringMatching(/^\[견적요청_용진솔루션\] HPE 디스크 증설 \(\d{6}#01\)$/) });
   expect(ko.text.split("\n")[0]).toBe("가나업체 홍길동 팀장님, 안녕하세요.");
   expect(en.text.split("\n")[0]).toBe("마바업체 김철수 님, 안녕하세요.");
-  expect(ko.text).toContain("Bulk, Refur\t870759-B21");
+  expect(ko.text).toContain("\nBulk\t870759-B21");
+  expect(ko.text).toContain("\nRefur\t870759-B21");
+  expect(ko.text).not.toContain("Bulk, Refur");
   expect(ko.text).toContain("870759-B21\t870795-001\tHPE 900GB SAS 12G HDD\t24");
   expect(existsSync(outbox("domestic2@example.test"))).toBe(false);
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(new Uint8Array(Buffer.from(ko.attachments[0].base64, "base64")).buffer);
-  expect(wb.worksheets[0]!.getCell("A4").value).toBe("To: 가나업체");
-  expect(wb.worksheets[0]!.getRow(12).getCell(4).value).toBe("HPE 전원 공급 장치");
+  expect(wb.worksheets[0]!.getCell("A3").value).toBe("To: 가나업체");
+  // 1번 품목(Bulk, Refur)이 두 줄로 펼쳐져 4번 품목은 13행
+  expect(wb.worksheets[0]!.getRow(13).getCell(4).value).toBe("HPE 전원 공급 장치");
   expect(existsSync(outbox("a@example.test"))).toBe(false);
 
   // 엑셀 미리 내려받기

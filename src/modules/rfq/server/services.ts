@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { fromDbDate, toDbDate } from "@/lib/clock";
+import { fromDbDate, toDbDate, todayKst } from "@/lib/clock";
 import type { Db, Tx } from "@/lib/db";
 import { BusinessError } from "@/lib/errors";
 import { sendMail as realSendMail } from "@/lib/mail";
@@ -79,7 +79,7 @@ export async function rfqDocBase(db: Db | Tx, id: string, actorId: string) {
   ]);
   if (!rfq) throw GONE();
   return {
-    rfqNo: rfq.rfqNo, title: rfq.title, dueDate: rfq.dueDate ? fromDbDate(rfq.dueDate) : "", note: rfq.note,
+    rfqNo: rfq.rfqNo, title: rfq.title, requestDate: todayKst(rfq.createdAt), dueDate: rfq.dueDate ? fromDbDate(rfq.dueDate) : "", note: rfq.note,
     company: company?.name ?? "", senderName: user.name, senderEmail: user.email, senderPhone: user.phone,
     lines: rfq.lines.map(({ condition, pn, pn2, itemName, quantity, note }) => ({ condition, pn, pn2, itemName, quantity, note })),
   } satisfies Omit<RfqDoc, "partnerName" | "language">;
