@@ -29,7 +29,7 @@ const input = (extra: object = {}) => createRfqSchema.parse({
   title: "[견적요청_용진솔루션] HPE 디스크", dueDate: "2026-12-24", note: "",
   lines: [{ condition: "New", pn: "870759-B21", pn2: "", itemName: "HPE 900GB SAS", quantity: "1,000", note: "" }], ...extra,
 });
-type Sent = { to: string; subject: string; text: string; replyTo?: string; attachments?: { filename: string; content: Buffer }[] };
+type Sent = { to: string; subject: string; text: string; replyTo?: string; fromName?: string; attachments?: { filename: string; content: Buffer }[] };
 
 describe("견적 업체 목록", () => {
   it("붙여넣기 일괄 등록: 이메일 소문자, 같은 이메일은 건너뜀, 수정·중복 거부, 보낸 업체는 삭제 불가", async () => {
@@ -86,8 +86,10 @@ describe("견적요청 메일 발송", () => {
     const r1 = await sendRfq(app, sendRfqSchema.parse({ id, vendorIds: [v["가업체"], v["나업체"], v["가업체"]] }), ctx, fake);
     expect(r1.map((r) => [r.vendorName, r.ok])).toEqual([["가업체", true], ["나업체", false]]);
     expect(sent).toHaveLength(1);
-    expect(sent[0]).toMatchObject({ to: "a@example.test", replyTo: "staff@example.test", subject: "[견적요청_용진솔루션] HPE 디스크 (261218#01)" });
+    expect(sent[0]).toMatchObject({ to: "a@example.test", replyTo: "staff@example.test", fromName: expect.any(String), subject: "[견적요청_용진솔루션] HPE 디스크 (261218#01)" });
     expect(sent[0]!.text.split("\n")[0]).toBe("가업체 홍길동 팀장님, 안녕하세요.");
+    // 보내는 사람은 보낸 직원의 이름(로그인 정보)
+    expect(sent[0]!.fromName).toBe((await owner.user.findFirstOrThrow({ where: { email: "staff@example.test" } })).name);
     expect(sent[0]!.text.split("\n").at(-1)).toMatch(/ 드림$/);
     const wb = new ExcelJS.Workbook();
     await wb.xlsx.load(new Uint8Array(sent[0]!.attachments![0]!.content).buffer);

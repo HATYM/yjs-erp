@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { mailMode, missingMailConfig, otpMail, sendMail } from "@/lib/mail";
+import { fromHeader, mailMode, missingMailConfig, otpMail, sendMail } from "@/lib/mail";
 
 const smtp = { SMTP_HOST: "smtp.gmail.com", SMTP_PORT: "465", SMTP_USER: "noreply@example.test", SMTP_PASS: "x", MAIL_FROM: "용진솔루션 <noreply@example.test>" };
 
@@ -32,5 +32,15 @@ describe("메일 설정", () => {
       await sendMail({ to: "A@Example.test", subject: "s", text: "t" }, { MAIL_OUTBOX_DIR: dir });
       expect(JSON.parse(readFileSync(join(dir, "a@example.test.json"), "utf8"))).toMatchObject({ to: "A@Example.test", subject: "s", text: "t" });
     } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+});
+
+describe("보내는 사람 이름", () => {
+  it("MAIL_FROM 의 주소에 보낸 직원 이름을 붙인다", () => {
+    expect(fromHeader("noreply@example.test", "홍길동")).toEqual({ name: "홍길동", address: "noreply@example.test" });
+    expect(fromHeader("용진솔루션 <noreply@example.test>", "홍길동")).toEqual({ name: "홍길동", address: "noreply@example.test" });
+    expect(fromHeader(" 용진솔루션 <noreply@example.test> ")).toBe("용진솔루션 <noreply@example.test>");
+    expect(fromHeader("noreply@example.test", "  ")).toBe("noreply@example.test");
+    expect(fromHeader("noreply@example.test", "홍\r\n<길동>")).toEqual({ name: "홍   길동", address: "noreply@example.test" });
   });
 });

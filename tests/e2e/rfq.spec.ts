@@ -124,7 +124,7 @@ test("견적요청: 엑셀 붙여넣기 → 저장 → 국내·해외 업체 여
   // 업체마다 따로 보냈고, 답장은 보낸 직원에게, 엑셀 첨부
   const ko = JSON.parse(readFileSync(outbox("domestic-vendor@example.test"), "utf8"));
   const en = JSON.parse(readFileSync(outbox("overseas-vendor@example.test"), "utf8"));
-  expect(ko).toMatchObject({ to: "domestic-vendor@example.test", replyTo: "sales@example.test", subject: expect.stringMatching(/^\[견적요청_용진솔루션\] HPE 디스크 증설 \(\d{6}#01\)$/) });
+  expect(ko).toMatchObject({ to: "domestic-vendor@example.test", replyTo: "sales@example.test", fromName: expect.stringMatching(/\S/), subject: expect.stringMatching(/^\[견적요청_용진솔루션\] HPE 디스크 증설 \(\d{6}#01\)$/) });
   expect(ko.text.split("\n")[0]).toBe("가나업체 홍길동 팀장님, 안녕하세요.");
   expect(en.text.split("\n")[0]).toBe("마바업체 김철수 님, 안녕하세요.");
   expect(ko.text).toContain("\nBulk\t870759-B21");

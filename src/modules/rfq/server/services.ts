@@ -107,7 +107,7 @@ export async function sendRfq(db: Db, input: SendRfqInput, ctx: Context, send: S
     try {
       const mail = rfqMail(doc);
       await send({
-        to: v.email, replyTo: base.senderEmail, ...mail,
+        to: v.email, replyTo: base.senderEmail, fromName: base.senderName, ...mail,
         attachments: [{ filename: `${rfqFileName(base.rfqNo, base.title)}.xlsx`, content: await rfqWorkbook(doc), contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }],
       });
     } catch (e) {

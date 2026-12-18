@@ -37,8 +37,19 @@ export function otpMail(code: string, minutes: number) {
 }
 
 export type MailAttachment = { filename: string; content: Buffer; contentType?: string };
-/** html·첨부·답장 주소(replyTo)는 선택. 본문 글(text)은 html 을 못 보는 메일 프로그램용으로 항상 넣는다 */
-type Message = { to: string; subject: string; text: string; html?: string; replyTo?: string; attachments?: MailAttachment[] };
+/**
+ * html·첨부·답장 주소(replyTo)·보내는 사람 이름(fromName)은 선택. 본문 글(text)은 html 을 못 보는 메일 프로그램용으로 항상 넣는다.
+ * fromName 을 주면 받는 쪽에 그 이름으로 보인다(주소는 MAIL_FROM 그대로).
+ */
+type Message = { to: string; subject: string; text: string; html?: string; replyTo?: string; fromName?: string; attachments?: MailAttachment[] };
+
+/** 보내는 사람 머리글. MAIL_FROM("이름 <주소>" 또는 주소)의 주소에 fromName 을 붙인다. 이름이 없으면 MAIL_FROM 그대로 */
+export function fromHeader(mailFrom: string, fromName?: string): string | { name: string; address: string } {
+  const from = mailFrom.trim();
+  const name = fromName?.replace(/[\r\n<>"]/g, " ").trim();
+  if (!name) return from;
+  return { name, address: (/<([^>]+)>/.exec(from)?.[1] ?? from).trim() };
+}
 
 const store = globalThis as unknown as { yjsMailer?: { key: string; transport: Transporter } };
 
@@ -71,7 +82,7 @@ export async function sendMail(msg: Message, env: Env = process.env): Promise<vo
   }) };
   try {
     await store.yjsMailer.transport.sendMail({
-      from: env.MAIL_FROM!.trim(), to: msg.to, subject: msg.subject, text: msg.text,
+      from: fromHeader(env.MAIL_FROM!, msg.fromName), to: msg.to, subject: msg.subject, text: msg.text,
       ...(msg.html && { html: msg.html }), ...(msg.replyTo && { replyTo: msg.replyTo }), ...(msg.attachments && { attachments: msg.attachments }),
     });
   } catch (e) {
