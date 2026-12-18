@@ -45,6 +45,11 @@ it("엑셀: 회사 견적요청서 양식의 셀 서식", async () => {
   expect(ws.getCell("A13").border).toMatchObject({ top: { style: "thin" }, left: { style: "thin" }, right: { style: "thin" } });
   expect(ws.getCell("H15").border).toMatchObject({ bottom: { style: "thin" }, right: { style: "thin" } });
   expect(ws.pageSetup).toMatchObject({ orientation: "landscape", paperSize: 9, fitToWidth: 1 });
+  // 시트 전체 흰색 단색 채우기(눈금선 감춤): 쓰지 않은 칸·글자 칸·비고 칸 모두 흰색, 머리글·단가 칸은 제 색
+  for (const addr of ["A1", "A3", "E3", "H7", "G9", "B13", "J5", "Z40"]) expect(ws.getCell(addr).fill).toMatchObject({ type: "pattern", pattern: "solid", fgColor: { argb: "FFFFFFFF" } });
+  expect(ws.getCell("A8").fill).toMatchObject({ fgColor: { argb: "FF0000FF" } });
+  expect(ws.getCell("F9").fill).toMatchObject({ fgColor: { argb: "FFFFF7D6" } });
+  expect(ws.getColumn(100).width).toBe(9);
 });
 
 it("메일: 회사 문구, Condition 은 한 줄씩, HTML 은 꺾쇠를 안전하게 바꾼다", () => {

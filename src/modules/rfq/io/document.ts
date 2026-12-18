@@ -16,6 +16,9 @@ const box: Partial<ExcelJS.Borders> = { top: thin, left: thin, bottom: thin, rig
 const base = { name: "맑은 고딕", family: 3, charset: 129, scheme: "minor" } as const;
 const f11 = { ...base, size: 11, color: { theme: 1 } } as Partial<ExcelJS.Font>;
 const f10 = { ...base, size: 10 } as Partial<ExcelJS.Font>;
+/** 시트 전체를 흰색 단색으로 채워 눈금선을 감춘다(양식과 같이: 셀 서식 › 채우기 › 단색). 테두리 있는 칸만 선이 보인다 */
+const white: ExcelJS.Fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFFFFFFF" } };
+const LAST_COLUMN = 16384;
 
 /**
  * 업체가 단가를 채워 회신할 엑셀. 회사 견적요청서 양식(첨부 (견적요청서).xlsx)의 셀 서식을 그대로 따른다:
@@ -28,7 +31,12 @@ export async function rfqWorkbook(d: RfqDoc): Promise<Buffer> {
     properties: { defaultRowHeight: 27 },
     pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.5, right: 0.5, top: 0.6, bottom: 0.6, header: 0.3, footer: 0.3 } },
   });
-  [12, 16, 12.875, 60, 8, 13, 15, 26].forEach((w, i) => { ws.getColumn(i + 1).width = w; });
+  // 시트 전체 흰색 채우기: 칸을 만들기 전에 열 서식으로 준다. 새 칸은 이 색을 물려받고, 머리글·단가 칸은 제 색으로 덮는다
+  for (let col = 1; col <= LAST_COLUMN; col++) {
+    const column = ws.getColumn(col);
+    column.width = [12, 16, 12.875, 60, 8, 13, 15, 26][col - 1] ?? 9;
+    column.style = { fill: white };
+  }
   for (let r = 1; r <= 7; r++) ws.getRow(r).height = 20.1;
   const text = (addr: string, value: string, right = false) =>
     Object.assign(ws.getCell(addr), { value, font: f11, alignment: { vertical: "middle", ...(right ? { horizontal: "right" } : {}) } });
@@ -86,6 +94,7 @@ export async function rfqWorkbook(d: RfqDoc): Promise<Buffer> {
   ws.getCell(`A${n}`).value = "비고";
   ws.getCell(`B${n}`).value = d.note || null;
   ws.pageSetup.printArea = `A1:H${n + 4}`;
+
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
 
