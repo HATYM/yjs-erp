@@ -4,7 +4,7 @@ import type { Db, Tx } from "@/lib/db";
 import { BusinessError } from "@/lib/errors";
 import { sendMail as realSendMail } from "@/lib/mail";
 import { recordAudit } from "@/modules/audit";
-import { formatRfqNo, languageOf, rfqDay, rfqFileName } from "../lib";
+import { formatRfqNo, rfqDay, rfqFileName } from "../lib";
 import { rfqMail, rfqWorkbook, type RfqDoc } from "../io/document";
 import type { RfqInput, SendRfqInput, UpdateRfqInput } from "../schema";
 
@@ -104,7 +104,7 @@ export async function sendRfq(db: Db, input: SendRfqInput, ctx: Context, send: S
   const results: SendResult[] = [];
   for (const pid of input.partnerIds) {
     const p = partners.find((x) => x.id === pid)!;
-    const language = languageOf(p.sourcing);
+    const language = "ko";
     const doc: RfqDoc = { ...base, partnerName: p.name, language };
     let error = "";
     try {

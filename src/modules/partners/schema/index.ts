@@ -16,7 +16,7 @@ const fields = z.object({
   email: z.union([z.literal(""), z.email("이메일 형식이 맞지 않습니다. 예: name@company.co.kr").max(200)]),
   address: text(300), memo: text(500),
   isSales: z.boolean(), isPurchase: z.boolean(), isActive: z.boolean(),
-  /** 매입처 소싱 구분. 해외 업체에는 견적요청을 영어로 보낸다 */
+  /** 매입처 소싱 구분: 국내(국내 재고 운영) · 해외(해외에서 소싱하는 국내 업체). 견적요청 업체 선택 묶음에 쓴다 */
   sourcing: z.enum(["", "국내", "해외"], { error: "소싱 구분을 국내 업체·해외 업체 중에서 고르세요." }).default(""),
   termDays: z.number("결제조건을 숫자로 입력하세요.").int("결제조건은 정수로 입력하세요.").min(0, "0일 이상 입력하세요.").max(3650, "3650일 이하로 입력하세요."),
 });

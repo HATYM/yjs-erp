@@ -38,8 +38,8 @@ export function PartnerForm({ partner, closeHref }: { partner?: PartnerValues & 
           {fields.type && <p className="w-full text-[12.5px] text-danger">{fields.type}</p>}
         </fieldset>
         {v.isPurchase && (
-          <fieldset className="col-span-full flex flex-wrap items-center gap-4"><legend className="mb-1 text-xs font-medium text-muted">매입처 소싱 구분 (견적요청 업체 선택에 쓰입니다. 해외 업체에는 영어로 보냅니다)</legend>
-            {([["국내", "국내 업체"], ["해외", "해외 업체"], ["", "정하지 않음"]] as const).map(([val, label]) => (
+          <fieldset className="col-span-full flex flex-wrap items-center gap-4"><legend className="mb-1 text-xs font-medium text-muted">매입처 소싱 구분 (견적요청 업체 선택 묶음에 쓰입니다)</legend>
+            {([["국내", "국내 업체 (국내 재고 운영)"], ["해외", "해외 업체 (해외 소싱)"], ["", "정하지 않음"]] as const).map(([val, label]) => (
               <label key={label} className="flex items-center gap-1.5 text-[13.5px]"><input type="radio" name="sourcing" checked={(v.sourcing ?? "") === val} onChange={() => set({ ...v, sourcing: val })} />{label}</label>
             ))}
             {fields.sourcing && <p className="w-full text-[12.5px] text-danger">{fields.sourcing}</p>}

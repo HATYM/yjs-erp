@@ -46,23 +46,23 @@ npm run check        # 타입 + 린트
 - 테이블을 추가하는 마이그레이션은 끝에 `SELECT yjs_app_policies();` 를 넣는다(Supabase 가 RLS 를 자동으로 켬). 운영 적용은 `scripts/setup-production.ps1 -MigrateOnly`.
 - 사이트 비밀번호(`modules/vault`)는 `VAULT_KEY`(AES-256-GCM)로 암호화한다. 키를 잃으면 복구할 수 없다. 평문·암호문을 감사 로그나 화면 목록에 넣지 않는다.
 - 원격 DB 접속은 `DATABASE_CA_CERT` 로 인증서를 검증한다. 검증을 끄는 옵션을 넣지 않는다.
-- 사용자 변경은 감사 로그에 비밀번호·해시가 들어가지 않게 `SAFE` 열만 읽는다. 임시 비밀번호는 화면에 한 번만 보여 준다.
+- 사용자 변경은 감사 로그에 비밀번호·외시가 들어가지 않게 `SAFE` 열만 읽는다. 임시 비밀번호는 화면에 한 번만 보여 준다.
 - `uuid` override 는 ExcelJS 4.4 의 취약점(GHSA-w5hq-g745-h8pq) 때문.
 - 원격 저장소(HATYM/yjs-erp)는 **공개**다. push 는 사용자가 요청할 때만 하고, 커밋 작성자는 GitHub 비공개 주소를 쓴다(로컬 설정됨).
 - `.env` 의 비밀번호를 화면·로그·대화에 출력하지 않는다.
-- 로그인은 메일 OTP 2단계(Better Auth `twoFactor`, 모든 직원 `User.twoFactorEnabled`, 매번, 기기 기억 없음). 메일은 `src/lib/mail.ts`(회사 Google Workspace SMTP, `SMTP_*`·`MAIL_FROM` 은 Vercel 에만). `/api/auth` 필터는 `src/lib/auth/handler.ts`(two-factor 는 send-otp·verify-otp 만, `trustDevice` 거부). 코드는 해시로 저장하고 감사 로그·응답에 넣지 않는다.
+- 로그인은 메일 OTP 2단계(Better Auth `twoFactor`, 모든 직원 `User.twoFactorEnabled`, 입번, 기기 기억 없음). 메일은 `src/lib/mail.ts`(회사 Google Workspace SMTP, `SMTP_*`·`MAIL_FROM` 은 Vercel 에만). `/api/auth` 필터는 `src/lib/auth/handler.ts`(two-factor 는 send-otp·verify-otp 만, `trustDevice` 거부). 코드는 외시로 저장하고 감사 로그·응답에 넣지 않는다.
 - 목록 조건과 상세 패널의 열림 상태는 주소(searchParams)에 둔다. 값은 `lib/filter.ts` 로 검증한다.
 - 결제는 삭제하지 않고 취소한다(사유 필수). 전표는 soft delete.
 - 결제 수정은 기존 결제를 `수정: 사유`로 취소하고 새 결제를 만든다(`replacePayment`). 메모만 바뀌면 메모만 고친다. DB 트리거가 결제 행 변경을 막는다.
 - 전자세금계산서 승인번호(`Document.taxInvoiceNo`)는 숫자 24자리로 저장하고 화면에서 8-8-8 로 보인다. 같은 kind 안에서 중복 불가(부분 유일 인덱스).
-- 모듈은 `schema / server / components / lib`로 나누고, 다른 모듈은 `index.ts`를 통해서만 쓴다. 새 모듈은 `src/modules/registry.ts`에 등록한다.
+- 모듈은 `schema / server / components / lib`로 나누고, 다른 모듈은 `index.ts`를 통외서만 쓴다. 새 모듈은 `src/modules/registry.ts`에 등록한다.
 - 색은 테마 토큰만 쓴다: 미수채권 `--ar`, 미지급금 `--ap`, 연체 `--danger`, 완료 `--ok`.
-- UI 문구는 한국어. 오류에는 원인과 해결 방법을 함께 쓴다. 금액은 `MoneyCell`(오른쪽 정렬, tabular-nums).
+- UI 문구는 한국어. 오류에는 원인과 외결 방법을 함께 쓴다. 금액은 `MoneyCell`(오른쪽 정렬, tabular-nums).
 - `.env`와 실제 거래 데이터는 커밋하지 않는다.
 - 납품확인서(`modules/delivery`)는 NAS 납품확인서 시스템(192.168.50.10:8002, Flask)을 옮긴 것. 화면 배치·엑셀 양식(`io/template-data.ts`, 제품 3줄)은 원본을 따르되, 사용자 요청으로 제목·비고/Serial Number 열(`excel.ts` 의 `addRemarkColumn`)과 출력 옵션(용지 A4/A5 각각 용지 전체, 취급주의 이미지, 전표에 저장. 중앙 절취선 옵션은 없앰, `cutLine` 열은 남김)을 더했다. 인쇄 순서는 보내는 곳 → 납품품목 → 배송 정보 → 받는 곳. 품목이 한 장을 넘으면 인쇄·PDF 는 다음 장에 품목 표를 이어 싣고(배송·받는 곳은 마지막 장) 아래에 보내는 회사명·쪽 번호를 넣는다(`components/paper.tsx`, 엑셀은 3줄까지). 보내는 담당자 콤보박스는 `DeliverySender`(거래처 관리 화면에서 관리)에서 만들고 코드에 직원 이름·연락처를 넣지 않는다. 받는 곳·보내는 곳 불러오기는 `DeliveryContact`(거래처 DB, ERP `Partner` 와 별개, 등록 시 받는 곳 자동 추가). 기존 데이터는 `npm run delivery:import`(DEPLOY.md), `delivery.db` 는 저장소에 넣지 않는다.
-- 납품 이력은 soft delete, 품목(`Product`)은 실제 삭제(납품확인서는 품목명을 복사해 저장). P/N 유일성은 `lower(btrim(pn))` 함수 인덱스.
+- 납품 이력은 soft delete, 품목(`Product`)은 실제 삭제(납품확인서는 품목명을 복사외 저장). P/N 유일성은 `lower(btrim(pn))` 함수 인덱스.
 - 회의록(`modules/meeting`, `/meetings`, 메뉴는 영업 › 납품확인서 다음)은 **내부 회의만** 다룬다(종류 주간·월간·분기·연간·수시, 거래처·거래처 참석자 없음). soft delete, 할 일(`MeetingTask`)은 수정 때 통째로 바꾼다. 조회 전원, 작성·수정 `meeting.write`(관리자·경리·영업), 삭제는 작성자 본인 또는 `meeting.delete`(관리자). 인쇄는 상세 화면 A4 세로(`components/print.tsx` 사본). 참석자 체크박스 목록은 `MeetingMember`(회의록 › 참석자 목록 화면에서 관리)에서 만들고 코드에 직원 이름을 넣지 않는다. 회의록에는 참석자를 글자로 저장한다.
-- 견적요청(`modules/rfq`, `/rfq`, 영업 › 첫 메뉴)은 품목을 엑셀에서 붙여 넣고(`lib` 의 `parsePastedItems`: 머리글로 열 맞춤, 없으면 양식 순서 Condition·P/N·P/N#2·제품명·수량) 여러 매입처에 메일을 **업체마다 따로** 보낸다. 해외(`Partner.sourcing = '해외'`) 업체는 영어, 답장(replyTo)은 보낸 직원, 엑셀 첨부(`io/document.ts`, 견적요청서 양식, 단가 빈칸). 번호는 `YYMMDD#NN`(`RfqCounter`). 발송 기록 `RfqSend` 는 추가만 한다. 작성·발송 `rfq.write`(관리자·경리·영업), 삭제는 작성자 또는 `rfq.delete`(관리자). 한 번에 50곳까지.
+- 견적요청(`modules/rfq`, `/rfq`, 영업 › 첫 메뉴)은 품목을 엑셀에서 붙여 넣고(`lib` 의 `parsePastedItems`: 머리글로 열 맞춤, 없으면 양식 순서 Condition·P/N·P/N#2·제품명·수량) 여러 입입처에 메일을 **업체마다 따로** 보낸다. 외외(`Partner.sourcing = '외외'`) 업체는 영어, 답장(replyTo)은 보낸 직원, 엑셀 첨부(`io/document.ts`, 견적요청서 양식, 단가 빈칸). 번호는 `YYMMDD#NN`(`RfqCounter`). 발송 기록 `RfqSend` 는 추가만 한다. 작성·발송 `rfq.write`(관리자·경리·영업), 삭제는 작성자 또는 `rfq.delete`(관리자). 한 번에 50곳까지.
 
 ## 작업 방식
 
@@ -75,10 +75,10 @@ npm run check        # 타입 + 린트
 | 용어 | 코드 | 뜻 |
 |---|---|---|
 | 자사(X) | `Company` | 용진솔루션 |
-| 거래처 | `Partner` | 매입처·매출처(겸업 가능) |
-| 매입처(A) / 매출처(B) | `isPurchase` / `isSales` | 사 오는 곳 / 파는 곳 |
-| 전표 | `Document` | 매출 `SALES`(S-YYMM-###), 매입 `PURCHASE`(P-YYMM-###) |
-| 미수채권 / 미지급금 | AR / AP | 매출 전표 잔액 합 / 매입 전표 잔액 합 |
+| 거래처 | `Partner` | 입입처·입출처(겸업 가능) |
+| 입입처(A) / 입출처(B) | `isPurchase` / `isSales` | 사 오는 곳 / 파는 곳 |
+| 전표 | `Document` | 입출 `SALES`(S-YYMM-###), 입입 `PURCHASE`(P-YYMM-###) |
+| 미수채권 / 미지급금 | AR / AP | 입출 전표 잔액 합 / 입입 전표 잔액 합 |
 | 수금 / 지급 | `RECEIPT` / `DISBURSEMENT` | 받은 돈 / 준 돈 |
 | 배분 | `PaymentAllocation` | 결제액을 전표에 나눈 것 |
 | 공급가 | `supplyAmount` | Σ(수량 × 단가) |

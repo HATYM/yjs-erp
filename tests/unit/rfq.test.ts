@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "vitest";
-import { formatRfqNo, headerKey, languageOf, lineProblems, parsePastedItems, parseQuantity, rfqDay, splitTsv } from "@/modules/rfq/lib";
+import { formatRfqNo, headerKey, lineProblems, parsePastedItems, parseQuantity, rfqDay, splitTsv } from "@/modules/rfq/lib";
 
 describe("붙여넣기", () => {
   it("엑셀 복사 형식(탭·줄바꿈, 따옴표로 감싼 셀 안 줄바꿈)", () => {
@@ -38,9 +38,8 @@ describe("검사와 번호", () => {
     expect(lineProblems({ condition: "", pn: "", pn2: "", itemName: "", quantity: "x", note: "" })).toEqual({ itemName: expect.any(String), quantity: expect.any(String) });
     expect(lineProblems({ condition: "", pn: "X1", pn2: "", itemName: "", quantity: "2", note: "" })).toEqual({});
   });
-  it("요청 번호와 언어", () => {
+  it("요청 번호", () => {
     expect(formatRfqNo(rfqDay("2026-12-18"), 1)).toBe("261218#01");
     expect(formatRfqNo("261218", 123)).toBe("261218#123");
-    expect([languageOf("해외"), languageOf("국내"), languageOf("")]).toEqual(["en", "ko", "ko"]);
   });
 });

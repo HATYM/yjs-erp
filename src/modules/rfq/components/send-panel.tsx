@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { useAction } from "@/lib/use-action";
 import { cn } from "@/lib/utils";
-import { MAX_VENDORS, SOURCING_LABEL, type Sourcing } from "../lib";
+import { MAX_VENDORS, SOURCING_HINT, SOURCING_LABEL, type Sourcing } from "../lib";
 import { sendRfqAction } from "../server/actions";
 import type { SendResult } from "../server/services";
 
@@ -31,9 +31,8 @@ export function SendPanel({ rfqId, vendors, lastOk, failed, canPartner }: { rfqI
   const over = chosen.length > MAX_VENDORS;
 
   function send() {
-    const en = chosen.filter((v) => v.sourcing === "해외").length;
     const again = chosen.filter((v) => sent.has(v.id)).map((v) => v.name);
-    const msg = [`${chosen.length}곳에 견적요청 메일을 보냅니다.`, en ? `해외 업체 ${en}곳은 영어로 보냅니다.` : "", again.length ? `이미 보낸 곳: ${again.join(", ")} (다시 보냅니다)` : "", "", chosen.map((v) => `· ${v.name} <${v.email}>`).join("\n")].filter((s) => s !== "").join("\n");
+    const msg = [`${chosen.length}곳에 견적요청 메일을 보냅니다.`, again.length ? `이미 보낸 곳: ${again.join(", ")} (다시 보냅니다)` : "", "", chosen.map((v) => `· ${v.name} <${v.email}>`).join("\n")].filter((s) => s !== "").join("\n");
     if (confirm(msg)) { setResults(null); void run({ id: rfqId, partnerIds: chosen.map((v) => v.id) }); }
   }
 
@@ -68,7 +67,7 @@ export function SendPanel({ rfqId, vendors, lastOk, failed, canPartner }: { rfqI
                 <label className="flex items-center gap-2 border-b border-line bg-sunk px-3 py-2 text-[13px] font-bold">
                   <input type="checkbox" checked={all} disabled={!selectable.length} onChange={(e) => toggle(selectable, e.target.checked)} aria-label={`${SOURCING_LABEL[g]} 전체 선택`} />
                   {SOURCING_LABEL[g]}<span className="font-normal text-muted">{list.filter((v) => picked.has(v.id)).length}/{list.length}</span>
-                  {g === "해외" && <span className="ml-auto rounded-full bg-ar-tint px-2 text-[11px] font-normal text-ar">영어로 발송</span>}
+                  {SOURCING_HINT[g] && <span className="ml-auto text-[11.5px] font-normal text-muted">{SOURCING_HINT[g]}</span>}
                 </label>
                 <ul className="max-h-[320px] overflow-auto">
                   {visible.length === 0 && <li className="px-3 py-3 text-[12.5px] text-muted">{list.length ? "검색에 맞는 업체가 없습니다." : g === "" ? "" : "거래처 관리에서 매입처의 소싱 구분을 정하면 여기에 나옵니다."}</li>}

@@ -23,7 +23,7 @@ test("거래처 관리: 매입처에 국내 업체·해외 업체 구분과 이�
     await page.goto("/partners");
     await page.getByRole("link", { name: `${name} 수정` }).click();
     await panel(page).getByLabel("이메일").fill(email);
-    await panel(page).getByRole("radio", { name: kind }).check();
+    await panel(page).getByRole("radio", { name: new RegExp(`^${kind}`) }).check();
     await panel(page).getByRole("button", { name: "거래처 수정 저장" }).click();
     await expect(panel(page)).toHaveCount(0);
   }
@@ -66,11 +66,12 @@ test("견적요청: 엑셀 붙여넣기 → 저장 → 국내·해외 업체 여
 
   // 업체 선택: 국내·해외 묶음, 이메일 없는 업체는 고를 수 없다
   await expect(page.getByTestId("vendors-국내")).toContainText("대한스토리지(주)");
-  await expect(page.getByTestId("vendors-해외")).toContainText("영어로 발송");
+  await expect(page.getByTestId("vendors-국내")).toContainText("국내 재고 운영");
+  await expect(page.getByTestId("vendors-해외")).toContainText("해외 소싱");
   await expect(page.getByRole("checkbox", { name: "코어네트웍스(주)" })).toBeDisabled();
   await page.getByRole("checkbox", { name: "국내 업체 전체 선택" }).check();
   await page.getByRole("checkbox", { name: "넥스트서버(주)" }).check();
-  page.once("dialog", (d) => { expect(d.message()).toContain("2곳에 견적요청 메일을 보냅니다."); expect(d.message()).toContain("해외 업체 1곳은 영어로"); void d.accept(); });
+  page.once("dialog", (d) => { expect(d.message()).toContain("2곳에 견적요청 메일을 보냅니다."); expect(d.message()).not.toContain("영어"); void d.accept(); });
   await page.getByRole("button", { name: "견적요청 메일 발송 (2곳)" }).click();
   await expect(page.getByTestId("send-result")).toContainText("2곳 발송 완료");
   await expect(page.getByTestId("rfq-sends").locator("tbody tr")).toHaveCount(2);
@@ -79,7 +80,8 @@ test("견적요청: 엑셀 붙여넣기 → 저장 → 국내·해외 업체 여
   const ko = JSON.parse(readFileSync(outbox("domestic-vendor@example.test"), "utf8"));
   const en = JSON.parse(readFileSync(outbox("overseas-vendor@example.test"), "utf8"));
   expect(ko).toMatchObject({ to: "domestic-vendor@example.test", replyTo: "sales@example.test", subject: expect.stringMatching(/^\[견적요청\] \d{6}#01 HPE 디스크 증설/) });
-  expect(en.subject).toMatch(/^\[RFQ\] /);
+  expect(en.subject).toMatch(/^\[견적요청\] /);
+  expect(en.text).toContain("넥스트서버(주) 담당자님");
   expect(ko.text).toContain("870759-B21\t870795-001\tHPE 900GB SAS 12G HDD\t24");
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(new Uint8Array(Buffer.from(ko.attachments[0].base64, "base64")).buffer);

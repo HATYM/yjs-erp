@@ -59,7 +59,7 @@ describe("견적요청 저장", () => {
 });
 
 describe("견적요청 메일 발송", () => {
-  it("업체마다 따로, 해외는 영어, 답장은 보낸 직원, 엑셀 첨부. 한 곳이 실패해도 나머지는 보내고 기록한다", async () => {
+  it("업체마다 따로, 국내·해외 업체 모두 한국어, 답장은 보낸 직원, 엑셀 첨부. 한 곳이 실패해도 나머지는 보내고 기록한다", async () => {
     const { id } = await createRfq(app, input(), ctx);
     const sent: Sent[] = [];
     const fake = async (m: Sent) => { if (m.to.startsWith("overseas")) throw new Error("메일 서버에 연결하지 못했습니다(ETIMEDOUT)."); sent.push(m); };
@@ -75,9 +75,10 @@ describe("견적요청 메일 발송", () => {
 
     const r2 = await sendRfq(app, sendRfqSchema.parse({ id, partnerIds: [p.pA2] }), ctx, async (m) => { sent.push(m); });
     expect(r2[0]!.ok).toBe(true);
-    expect(sent[1]!.subject).toMatch(/^\[RFQ\] /);
+    expect(sent[1]!.subject).toMatch(/^\[견적요청\] 261218#01 /);
+    expect(sent[1]!.text).toContain("넥스트서버(주) 담당자님");
     const d = (await getRfq(app, id))!;
-    expect(d.sends.map((s) => [s.partnerName, s.ok, s.language])).toEqual([["넥스트서버(주)", true, "en"], ["넥스트서버(주)", false, "en"], ["대한스토리지(주)", true, "ko"]]);
+    expect(d.sends.map((s) => [s.partnerName, s.ok, s.language])).toEqual([["넥스트서버(주)", true, "ko"], ["넥스트서버(주)", false, "ko"], ["대한스토리지(주)", true, "ko"]]);
     expect((await listRfqs(app, parseRfqFilter({}))).rows[0]).toMatchObject({ sentOk: 2, sentFail: 0 });
     expect((await listRfqs(app, parseRfqFilter({ q: "넥스트" }))).count).toBe(1);
     expect((await owner.auditLog.findMany({ where: { action: "SEND" } })).map((l) => l.after)).toEqual([

@@ -3,9 +3,9 @@
  */
 export const SOURCINGS = ["국내", "해외"] as const;
 export type Sourcing = (typeof SOURCINGS)[number];
+/** 매입처 소싱 구분. 둘 다 국내 회사이고 메일은 모두 한국어로 보낸다(업체를 고를 때 묶음만 나눈다) */
 export const SOURCING_LABEL: Record<Sourcing | "", string> = { 국내: "국내 업체", 해외: "해외 업체", "": "구분 없음" };
-/** 해외 업체에는 영어로 보낸다 */
-export const languageOf = (sourcing: string): "ko" | "en" => (sourcing === "해외" ? "en" : "ko");
+export const SOURCING_HINT: Record<Sourcing | "", string> = { 국내: "국내 재고 운영", 해외: "해외 소싱", "": "" };
 
 export const MAX_LINES = 300;
 export const MAX_VENDORS = 50;

@@ -23,12 +23,7 @@ it("엑셀: 양식 열, 단가 빈칸, 공급가 수식, 합계", async () => {
   expect(ws.pageSetup.orientation).toBe("landscape");
 });
 
-it("영어 양식과 메일: 해외 업체는 영어, HTML 은 꺾쇠를 안전하게 바꾼다", async () => {
-  const en = { ...doc, language: "en" as const };
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(new Uint8Array(await rfqWorkbook(en)).buffer);
-  expect(wb.worksheets[0]!.getCell("A2").value).toBe("REQUEST FOR QUOTATION");
-  expect(rfqMail(en).subject).toBe("[RFQ] 261218#01 HPE 디스크 증설 - 주식회사 용진솔루션");
+it("메일: 한국어 제목·본문, HTML 은 꺾쇠를 안전하게 바꾼다", async () => {
   const ko = rfqMail(doc);
   expect(ko.subject).toBe("[견적요청] 261218#01 HPE 디스크 증설 - 주식회사 용진솔루션");
   expect(ko.text).toContain("회신 기한: 2026-12-24");

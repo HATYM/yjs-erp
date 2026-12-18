@@ -42,7 +42,6 @@ export default async function Page({ params, searchParams }: PageProps<"/rfq/[id
       <PageHead sticky crumb="영업 › 견적요청" title={`${r.rfqNo} ${r.title}`} action={
         <div className="flex flex-wrap items-center gap-1.5">
           <Button asChild><a href={`/api/rfq/${r.id}`}>엑셀 내려받기</a></Button>
-          <Button asChild><a href={`/api/rfq/${r.id}?lang=en`}>영어 엑셀</a></Button>
           {canWrite && <Button asChild><Link href={`/rfq/${r.id}/edit`}>수정</Link></Button>}
           {canWrite && <Button asChild><Link href={`/rfq/new?from=${r.id}`}>복사</Link></Button>}
           {canDelete && <DeleteRfq id={r.id} label={label} done="/rfq" />}
@@ -69,13 +68,12 @@ export default async function Page({ params, searchParams }: PageProps<"/rfq/[id
       <Panel title={`발송 기록 ${r.sends.length}건`}>
         <div className="overflow-auto">
           <table className="w-full min-w-[720px] text-[12.5px]" data-testid="rfq-sends">
-            <thead><tr>{["보낸 시각", "업체", "메일", "언어", "결과", "보낸 사람"].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
+            <thead><tr>{["보낸 시각", "업체", "메일", "결과", "보낸 사람"].map((h) => <th key={h} className={th}>{h}</th>)}</tr></thead>
             <tbody>
-              {r.sends.length === 0 && <tr><td colSpan={6} className="p-6 text-center text-muted">아직 보낸 메일이 없습니다.</td></tr>}
+              {r.sends.length === 0 && <tr><td colSpan={5} className="p-6 text-center text-muted">아직 보낸 메일이 없습니다.</td></tr>}
               {r.sends.map((s) => (
                 <tr key={s.id}>
                   <td className={cn(td, "num whitespace-nowrap")}>{stamp(s.sentAt)}</td><td className={td}>{s.partnerName}</td><td className={cn(td, "num")}>{s.email}</td>
-                  <td className={td}>{s.language === "en" ? "영어" : "한국어"}</td>
                   <td className={td}>{s.ok ? <span className="text-ok">보냄</span> : <span className="text-danger">실패 — {s.error}</span>}</td>
                   <td className={cn(td, "whitespace-nowrap")}>{s.senderName}</td>
                 </tr>))}
