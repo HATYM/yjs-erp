@@ -512,6 +512,8 @@ model RfqVendor {
   email     String
   sortOrder Int       @default(0)
   isActive  Boolean   @default(true)
+  /// 보낸 기록이 있는 업체를 지우면 행은 남기고 이 값만 채운다(목록·발송에서 빠짐)
+  deletedAt DateTime? @db.Timestamptz(3)
   createdAt DateTime  @default(now()) @db.Timestamptz(3)
   updatedAt DateTime  @updatedAt @db.Timestamptz(3)
   sends     RfqSend[]

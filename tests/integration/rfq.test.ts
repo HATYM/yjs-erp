@@ -32,7 +32,7 @@ const input = (extra: object = {}) => createRfqSchema.parse({
 type Sent = { to: string; subject: string; text: string; replyTo?: string; fromName?: string; attachments?: { filename: string; content: Buffer }[] };
 
 describe("견적 업체 목록", () => {
-  it("붙여넣기 일괄 등록: 이메일 소문자, 같은 이메일은 건너뜀, 수정·중복 거부, 보낸 업체는 삭제 불가", async () => {
+  it("붙여넣기 일괄 등록: 이메일 소문자, 같은 이메일은 건너뜀, 수정·중복 거부, 보낸 업체는 숨겨 지우고 다시 추가하면 되살아남", async () => {
     expect((await listVendors(app, { activeOnly: false })).map((x) => [x.sourcing, x.name, x.email])).toEqual([["국내", "가업체", "a@example.test"], ["국내", "다업체", "c@example.test"], ["해외", "나업체", "b@example.test"]]);
     expect(await addVendors(app, addVendorsSchema.parse({ vendors: [{ sourcing: "국내", name: "가업체2", email: "a@EXAMPLE.test " }, { sourcing: "해외", name: "라업체", email: "d@example.test" }] }).vendors, ctx)).toEqual({ added: 1, updated: ["가업체2"], same: 0 });
     expect((await listVendors(app, { activeOnly: false })).find((x) => x.email === "a@example.test")).toMatchObject({ name: "가업체2", contact: "" });
@@ -42,8 +42,17 @@ describe("견적 업체 목록", () => {
     expect((await listVendors(app, { activeOnly: true })).map((x) => x.name)).not.toContain("다업체");
     const { id } = await createRfq(app, input(), ctx);
     await sendRfq(app, sendRfqSchema.parse({ id, vendorIds: [v["가업체"]] }), ctx, async () => {});
-    await expect(deleteVendor(app, v["가업체"]!, ctx)).rejects.toMatchObject({ code: "IN_USE" });
+    await deleteVendor(app, v["가업체"]!, ctx);
+    expect((await listVendors(app, { activeOnly: false })).map((x) => x.email)).not.toContain("a@example.test");
+    expect(await app.rfqSend.findFirst({ where: { vendorId: v["가업체"] } })).toMatchObject({ partnerName: "가업체2", email: "a@example.test" });
+    await expect(deleteVendor(app, v["가업체"]!, ctx)).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(sendRfq(app, sendRfqSchema.parse({ id, vendorIds: [v["가업체"]] }), ctx, async () => {})).rejects.toMatchObject({ code: "VENDOR" });
+    const ra = (await listVendors(app, { activeOnly: false })).find((x) => x.name === "라업체")!.id;
+    await expect(updateVendor(app, updateVendorSchema.parse({ id: ra, sourcing: "해외", name: "라업체", contact: "", title: "", email: "a@example.test", isActive: true }), ctx)).rejects.toMatchObject({ code: "DUPLICATE" });
+    expect(await addVendors(app, addVendorsSchema.parse({ vendors: [{ sourcing: "해외", name: "가업체3", email: "a@example.test" }] }).vendors, ctx)).toEqual({ added: 1, updated: [], same: 0 });
+    expect((await listVendors(app, { activeOnly: true })).find((x) => x.email === "a@example.test")).toMatchObject({ id: v["가업체"], name: "가업체3", sourcing: "해외", isActive: true });
     await deleteVendor(app, v["나업체"]!, ctx);
+    expect(await app.rfqVendor.findUnique({ where: { id: v["나업체"]! } })).toBeNull();
     expect(addVendorsSchema.safeParse({ vendors: [{ sourcing: "기타", name: "x", email: "x@example.test" }] }).success).toBe(false);
   });
 });

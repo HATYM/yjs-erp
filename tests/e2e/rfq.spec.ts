@@ -45,6 +45,20 @@ test("견적 업체 목록: 엑셀 표를 붙여 넣어 한 번에 등록하고 
   await page.getByRole("checkbox", { name: "다라업체 사용" }).uncheck();
   await page.getByTestId("vendor-list-국내").getByRole("row", { name: /다라업체/ }).getByRole("button", { name: "저장" }).click();
   await expect(page.getByTestId("vendor-list-국내").getByRole("row", { name: /다라업체/ }).getByRole("button", { name: "저장" })).toBeDisabled();
+  // '+ 업체 추가' 버튼으로 한 곳 직접 추가 → 삭제
+  const overseas = page.getByTestId("vendor-list-해외");
+  await page.locator("section", { has: overseas }).getByRole("button", { name: "+ 업체 추가" }).click();
+  await expect(page.getByLabel("새 업체 구분")).toHaveValue("해외");
+  await page.getByLabel("새 업체 업체").fill("사아업체");
+  await page.getByLabel("새 업체 담당자").fill("박민수");
+  await page.getByLabel("새 업체 이메일").fill("Single-Add@example.test");
+  await page.getByRole("button", { name: "추가", exact: true }).click();
+  await expect(page.getByText("사아업체을(를) 추가했습니다.")).toBeVisible();
+  await expect(overseas.locator("tbody tr")).toHaveCount(2);
+  await expect(page.getByRole("textbox", { name: "사아업체 이메일" })).toHaveValue("single-add@example.test");
+  page.once("dialog", (d) => void d.accept());
+  await page.getByRole("button", { name: "사아업체 삭제" }).click();
+  await expect(overseas.locator("tbody tr")).toHaveCount(1);
 });
 
 test("견적요청: 엑셀 붙여넣기 → 저장 → 국내·해외 업체 여러 곳 선택 → 메일 일괄 발송", async ({ browser }) => {

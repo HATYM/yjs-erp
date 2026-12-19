@@ -95,7 +95,7 @@ type Sender = typeof realSendMail;
 export async function sendRfq(db: Db, input: SendRfqInput, ctx: Context, send: Sender = realSendMail): Promise<SendResult[]> {
   const base = await rfqDocBase(db, input.id, ctx.actorId);
   if (!base.lines.length) throw new BusinessError("NO_LINES", "품목이 없습니다. 품목을 입력한 뒤 보내세요.");
-  const vendors = await db.rfqVendor.findMany({ where: { id: { in: input.vendorIds }, isActive: true } });
+  const vendors = await db.rfqVendor.findMany({ where: { id: { in: input.vendorIds }, isActive: true, deletedAt: null } });
   if (vendors.length !== input.vendorIds.length)
     throw new BusinessError("VENDOR", "목록에 없거나 사용하지 않는 업체가 있습니다. 화면을 새로 고친 뒤 다시 고르세요.");
 
@@ -129,7 +129,7 @@ const VGONE = () => new BusinessError("NOT_FOUND", "없는 업체입니다. 목�
 
 /**
  * 붙여 넣은 업체를 목록에 넣는다. 같은 이메일이 있으면 그 업체의 구분·이름·담당자·직함을 새 값으로 고치고 다시 사용으로 바꾼다.
- * 새 업체는 목록 끝에 붙인다.
+ * 지운 업체의 이메일이면 그 업체를 되살린다(추가로 센다). 새 업체는 목록 끝에 붙인다.
  */
 export async function addVendors(db: Db, vendors: VendorData[], ctx: Context) {
   return db.$transaction(async (tx) => {
@@ -144,11 +144,15 @@ export async function addVendors(db: Db, vendors: VendorData[], ctx: Context) {
       const [old] = await tx.$queryRaw<{ id: string }[]>`SELECT id::text FROM "RfqVendor" WHERE lower(btrim(email)) = ${key} FOR UPDATE`;
       if (old) {
         const before = (await tx.rfqVendor.findUnique({ where: { id: old.id } }))!;
-        const changed = before.sourcing !== v.sourcing || before.name !== v.name || before.contact !== v.contact || before.title !== v.title || !before.isActive;
+        const revived = before.deletedAt !== null;
+        const changed = revived || before.sourcing !== v.sourcing || before.name !== v.name || before.contact !== v.contact || before.title !== v.title || !before.isActive;
         if (!changed) { same.push(v.name); continue; }
-        const after = await tx.rfqVendor.update({ where: { id: old.id }, data: { sourcing: v.sourcing, name: v.name, contact: v.contact, title: v.title, isActive: true } });
+        const after = await tx.rfqVendor.update({
+          where: { id: old.id },
+          data: { sourcing: v.sourcing, name: v.name, contact: v.contact, title: v.title, isActive: true, deletedAt: null, ...(revived ? { sortOrder: order++ } : {}) },
+        });
         await recordAudit(tx, { actorId: ctx.actorId, action: "UPDATE", entity: "RfqVendor", entityId: old.id, before, after });
-        updated.push(v.name);
+        if (revived) added.push(v.name); else updated.push(v.name);
         continue;
       }
       const row = await tx.rfqVendor.create({ data: { ...v, email: key, sortOrder: order++ } });
@@ -162,21 +166,25 @@ export async function addVendors(db: Db, vendors: VendorData[], ctx: Context) {
 export async function updateVendor(db: Db, { id, ...input }: UpdateVendorInput, ctx: Context) {
   await db.$transaction(async (tx) => {
     const before = await tx.rfqVendor.findUnique({ where: { id } });
-    if (!before) throw VGONE();
-    const dup = await tx.$queryRaw<{ id: string }[]>`SELECT id::text FROM "RfqVendor" WHERE lower(btrim(email)) = lower(btrim(${input.email})) AND id <> ${id}::uuid LIMIT 1`;
+    if (!before || before.deletedAt) throw VGONE();
+    const dup = await tx.$queryRaw<{ deleted: boolean }[]>`SELECT "deletedAt" IS NOT NULL AS deleted FROM "RfqVendor" WHERE lower(btrim(email)) = lower(btrim(${input.email})) AND id <> ${id}::uuid LIMIT 1`;
+    if (dup[0]?.deleted) throw new BusinessError("DUPLICATE", `지운 업체가 쓰던 이메일입니다(${input.email}). 위 '업체 추가'로 넣으면 그 업체가 다시 목록에 나옵니다.`, "email");
     if (dup[0]) throw DUP(input.email);
     const after = await tx.rfqVendor.update({ where: { id }, data: input });
     await recordAudit(tx, { actorId: ctx.actorId, action: "UPDATE", entity: "RfqVendor", entityId: id, before, after });
   });
 }
 
-/** 보낸 적이 없는 업체만 지운다. 보낸 적이 있으면 '사용 안 함'으로 바꾸라고 안내한다 */
+/**
+ * 업체를 목록에서 지운다. 보낸 적이 없으면 행을 지우고, 보낸 적이 있으면 발송 기록이 가리키므로
+ * 행은 남기고 deletedAt 을 채운다(발송 기록에는 이름·이메일이 복사돼 있어 그대로 보인다).
+ */
 export async function deleteVendor(db: Db, id: string, ctx: Context) {
   await db.$transaction(async (tx) => {
     const before = await tx.rfqVendor.findUnique({ where: { id }, include: { _count: { select: { sends: true } } } });
-    if (!before) throw VGONE();
-    if (before._count.sends) throw new BusinessError("IN_USE", `${before.name}에는 보낸 기록이 있어 지울 수 없습니다. '사용'을 꺼서 목록에서 숨기세요.`);
-    await tx.rfqVendor.delete({ where: { id } });
+    if (!before || before.deletedAt) throw VGONE();
+    if (before._count.sends) await tx.rfqVendor.update({ where: { id }, data: { deletedAt: new Date(), isActive: false } });
+    else await tx.rfqVendor.delete({ where: { id } });
     await recordAudit(tx, { actorId: ctx.actorId, action: "DELETE", entity: "RfqVendor", entityId: id, before: { sourcing: before.sourcing, name: before.name, contact: before.contact, title: before.title, email: before.email } });
   });
 }

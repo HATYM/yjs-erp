@@ -55,7 +55,7 @@ export type RfqDetail = NonNullable<Awaited<ReturnType<typeof getRfq>>>;
 /** 견적 업체 목록. activeOnly 면 보낼 수 있는 업체만 */
 export const listVendors = (db: Db, { activeOnly }: { activeOnly: boolean }) =>
   db.rfqVendor.findMany({
-    where: activeOnly ? { isActive: true } : {},
+    where: activeOnly ? { isActive: true, deletedAt: null } : { deletedAt: null },
     select: { id: true, sourcing: true, name: true, contact: true, title: true, email: true, isActive: true, _count: { select: { sends: true } } },
     orderBy: [{ sourcing: "asc" }, { sortOrder: "asc" }, { name: "asc" }],
   });
